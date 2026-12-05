@@ -41,3 +41,27 @@ jobs:
 
       - name: Run tests
         run: cargo test --all-targets --locked
+
+  windows:
+    # Windows-only code (D3DKMT telemetry, power status, display metrics) is
+    # cfg'd out on Linux; lint and test it here so it never rots.
+    name: Windows lint and test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Install Rust quality tools
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          components: clippy, rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --all-targets --locked

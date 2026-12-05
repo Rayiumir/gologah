@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Rayiumir.Gologah</id>
+  <name>Gologah</name>
+  <summary>Find your system's bottlenecks and see each game's hardware limits</summary>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0</project_license>
+  <developer_name>Gologah contributors</developer_name>
+  <description>
+    <p>
+      Gologah (Persian for bottleneck) detects your hardware, tells you which
+      part is holding the rest back, and shows where your system stands for
+      each game: below minimum, minimum, recommended, or above. It includes a
+      live monitor for CPU, GPU, VRAM, RAM, disk and temperatures, Steam
+      requirement lookups, and an HTML report.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.Rayiumir.Gologah.desktop</launchable>
+  <url type="homepage">https://github.com/Rayiumir/gologah</url>
+  <url type="bugtracker">https://github.com/Rayiumir/gologah/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.1.0" date="2026-12-01"/>
+  </releases>
+</component>

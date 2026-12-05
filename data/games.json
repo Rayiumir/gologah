@@ -1,104 +1,589 @@
 {
+  "schema_version": 2,
   "_comment": "Official PC requirements as published by the publishers (Steam store pages). cpu/gpu lists are alternatives; the weakest listed part is taken as the bar. ssd=true means the publisher requires an SSD.",
   "games": [
     {
-      "name": "Cyberpunk 2077", "steam_appid": 1091500, "storage_gb": 70, "ssd": true,
-      "minimum":     { "cpu": ["i7-6700", "ryzen 5 1600"], "gpu": ["gtx 1060", "rx 580"], "ram_gb": 12, "vram_gb": 6 },
-      "recommended": { "cpu": ["i7-12700", "ryzen 7 7800x3d"], "gpu": ["rtx 2060 super", "rx 5700 xt"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Cyberpunk 2077",
+      "steam_appid": 1091500,
+      "storage_gb": 70,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i7-6700",
+          "ryzen 5 1600"
+        ],
+        "gpu": [
+          "gtx 1060",
+          "rx 580"
+        ],
+        "ram_gb": 12,
+        "vram_gb": 6
+      },
+      "recommended": {
+        "cpu": [
+          "i7-12700",
+          "ryzen 7 7800x3d"
+        ],
+        "gpu": [
+          "rtx 2060 super",
+          "rx 5700 xt"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Elden Ring", "steam_appid": 1245620, "storage_gb": 60, "ssd": false,
-      "minimum":     { "cpu": ["i5-8400", "ryzen 3 3300x"], "gpu": ["gtx 1060", "rx 580"], "ram_gb": 12, "vram_gb": 3 },
-      "recommended": { "cpu": ["i7-8700k", "ryzen 5 3600x"], "gpu": ["gtx 1070", "vega 56"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Elden Ring",
+      "steam_appid": 1245620,
+      "storage_gb": 60,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "i5-8400",
+          "ryzen 3 3300x"
+        ],
+        "gpu": [
+          "gtx 1060",
+          "rx 580"
+        ],
+        "ram_gb": 12,
+        "vram_gb": 3
+      },
+      "recommended": {
+        "cpu": [
+          "i7-8700k",
+          "ryzen 5 3600x"
+        ],
+        "gpu": [
+          "gtx 1070",
+          "vega 56"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Red Dead Redemption 2", "steam_appid": 1174180, "storage_gb": 150, "ssd": false,
-      "minimum":     { "cpu": ["i7-4770k", "ryzen 5 1500x"], "gpu": ["gtx 770", "r9 280"], "ram_gb": 8, "vram_gb": 2 },
-      "recommended": { "cpu": ["i7-4770k", "ryzen 5 1500x"], "gpu": ["gtx 1060", "rx 480"], "ram_gb": 12, "vram_gb": 4 }
+      "name": "Red Dead Redemption 2",
+      "steam_appid": 1174180,
+      "storage_gb": 150,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "i7-4770k",
+          "ryzen 5 1500x"
+        ],
+        "gpu": [
+          "gtx 770",
+          "r9 280"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 2
+      },
+      "recommended": {
+        "cpu": [
+          "i7-4770k",
+          "ryzen 5 1500x"
+        ],
+        "gpu": [
+          "gtx 1060",
+          "rx 480"
+        ],
+        "ram_gb": 12,
+        "vram_gb": 4
+      }
     },
     {
-      "name": "Grand Theft Auto V", "steam_appid": 271590, "storage_gb": 120, "ssd": false,
-      "minimum":     { "cpu": ["core 2 quad q6600"], "gpu": ["gt 640"], "ram_gb": 4, "vram_gb": 1 },
-      "recommended": { "cpu": ["i5-3470", "fx-8350"], "gpu": ["gtx 770"], "ram_gb": 8, "vram_gb": 2 }
+      "name": "Grand Theft Auto V",
+      "steam_appid": 271590,
+      "storage_gb": 120,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "core 2 quad q6600"
+        ],
+        "gpu": [
+          "gt 640"
+        ],
+        "ram_gb": 4,
+        "vram_gb": 1
+      },
+      "recommended": {
+        "cpu": [
+          "i5-3470",
+          "fx-8350"
+        ],
+        "gpu": [
+          "gtx 770"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 2
+      }
     },
     {
-      "name": "Counter-Strike 2", "steam_appid": 730, "storage_gb": 85, "ssd": false,
-      "minimum":     { "cpu": ["core i5 750"], "gpu": ["gt 640"], "ram_gb": 8, "vram_gb": 1 }
+      "name": "Counter-Strike 2",
+      "steam_appid": 730,
+      "storage_gb": 85,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "core i5 750"
+        ],
+        "gpu": [
+          "gt 640"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 1
+      }
     },
     {
-      "name": "Baldur's Gate 3", "steam_appid": 1086940, "storage_gb": 150, "ssd": true,
-      "minimum":     { "cpu": ["i5-4690", "fx-8350"], "gpu": ["gtx 970", "rx 480"], "ram_gb": 8, "vram_gb": 4 },
-      "recommended": { "cpu": ["i7-8700k", "ryzen 5 3600"], "gpu": ["rtx 2060 super", "rx 5700 xt"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Baldur's Gate 3",
+      "steam_appid": 1086940,
+      "storage_gb": 150,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i5-4690",
+          "fx-8350"
+        ],
+        "gpu": [
+          "gtx 970",
+          "rx 480"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 4
+      },
+      "recommended": {
+        "cpu": [
+          "i7-8700k",
+          "ryzen 5 3600"
+        ],
+        "gpu": [
+          "rtx 2060 super",
+          "rx 5700 xt"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Hogwarts Legacy", "steam_appid": 990080, "storage_gb": 85, "ssd": true,
-      "minimum":     { "cpu": ["i5-6600", "ryzen 5 1400"], "gpu": ["gtx 960", "rx 470"], "ram_gb": 16, "vram_gb": 4 },
-      "recommended": { "cpu": ["i7-8700", "ryzen 5 3600"], "gpu": ["gtx 1080 ti", "rx 5700 xt"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Hogwarts Legacy",
+      "steam_appid": 990080,
+      "storage_gb": 85,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i5-6600",
+          "ryzen 5 1400"
+        ],
+        "gpu": [
+          "gtx 960",
+          "rx 470"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 4
+      },
+      "recommended": {
+        "cpu": [
+          "i7-8700",
+          "ryzen 5 3600"
+        ],
+        "gpu": [
+          "gtx 1080 ti",
+          "rx 5700 xt"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Starfield", "steam_appid": 1716740, "storage_gb": 125, "ssd": true,
-      "minimum":     { "cpu": ["ryzen 5 2600x", "i7-6800k"], "gpu": ["rx 5700", "gtx 1070 ti"], "ram_gb": 16, "vram_gb": 8 },
-      "recommended": { "cpu": ["ryzen 5 3600x", "i5-10600k"], "gpu": ["rx 6800 xt", "rtx 2080"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Starfield",
+      "steam_appid": 1716740,
+      "storage_gb": 125,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "ryzen 5 2600x",
+          "i7-6800k"
+        ],
+        "gpu": [
+          "rx 5700",
+          "gtx 1070 ti"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      },
+      "recommended": {
+        "cpu": [
+          "ryzen 5 3600x",
+          "i5-10600k"
+        ],
+        "gpu": [
+          "rx 6800 xt",
+          "rtx 2080"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Black Myth: Wukong", "steam_appid": 2358720, "storage_gb": 130, "ssd": true,
-      "minimum":     { "cpu": ["i5-8400", "ryzen 5 1600"], "gpu": ["gtx 1060", "rx 580"], "ram_gb": 16, "vram_gb": 6 },
-      "recommended": { "cpu": ["i7-9700", "ryzen 5 5500"], "gpu": ["rtx 2060", "rx 5700 xt", "arc a750"], "ram_gb": 16, "vram_gb": 6 }
+      "name": "Black Myth: Wukong",
+      "steam_appid": 2358720,
+      "storage_gb": 130,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i5-8400",
+          "ryzen 5 1600"
+        ],
+        "gpu": [
+          "gtx 1060",
+          "rx 580"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 6
+      },
+      "recommended": {
+        "cpu": [
+          "i7-9700",
+          "ryzen 5 5500"
+        ],
+        "gpu": [
+          "rtx 2060",
+          "rx 5700 xt",
+          "arc a750"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 6
+      }
     },
     {
-      "name": "Forza Horizon 5", "steam_appid": 1551360, "storage_gb": 110, "ssd": false,
-      "minimum":     { "cpu": ["i5-4460", "ryzen 3 1200"], "gpu": ["gtx 970", "rx 470"], "ram_gb": 8, "vram_gb": 4 },
-      "recommended": { "cpu": ["i5-8400", "ryzen 5 1500x"], "gpu": ["gtx 1070", "rx 590"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Forza Horizon 5",
+      "steam_appid": 1551360,
+      "storage_gb": 110,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "i5-4460",
+          "ryzen 3 1200"
+        ],
+        "gpu": [
+          "gtx 970",
+          "rx 470"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 4
+      },
+      "recommended": {
+        "cpu": [
+          "i5-8400",
+          "ryzen 5 1500x"
+        ],
+        "gpu": [
+          "gtx 1070",
+          "rx 590"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Apex Legends", "steam_appid": 1172470, "storage_gb": 75, "ssd": false,
-      "minimum":     { "cpu": ["i3-6300", "fx-4350"], "gpu": ["gt 640", "hd 7770"], "ram_gb": 6, "vram_gb": 1 },
-      "recommended": { "cpu": ["i5-3570k", "ryzen 5 1600"], "gpu": ["gtx 970", "r9 290"], "ram_gb": 8, "vram_gb": 8 }
+      "name": "Apex Legends",
+      "steam_appid": 1172470,
+      "storage_gb": 75,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "i3-6300",
+          "fx-4350"
+        ],
+        "gpu": [
+          "gt 640",
+          "hd 7770"
+        ],
+        "ram_gb": 6,
+        "vram_gb": 1
+      },
+      "recommended": {
+        "cpu": [
+          "i5-3570k",
+          "ryzen 5 1600"
+        ],
+        "gpu": [
+          "gtx 970",
+          "r9 290"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "God of War", "steam_appid": 1593500, "storage_gb": 70, "ssd": false,
-      "minimum":     { "cpu": ["i5-2500k", "ryzen 3 1200"], "gpu": ["gtx 960", "r9 290x"], "ram_gb": 8, "vram_gb": 4 },
-      "recommended": { "cpu": ["i5-6600k", "ryzen 5 2400g"], "gpu": ["gtx 1060", "rx 570"], "ram_gb": 8, "vram_gb": 6 }
+      "name": "God of War",
+      "steam_appid": 1593500,
+      "storage_gb": 70,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "i5-2500k",
+          "ryzen 3 1200"
+        ],
+        "gpu": [
+          "gtx 960",
+          "r9 290x"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 4
+      },
+      "recommended": {
+        "cpu": [
+          "i5-6600k",
+          "ryzen 5 2400g"
+        ],
+        "gpu": [
+          "gtx 1060",
+          "rx 570"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 6
+      }
     },
     {
-      "name": "Marvel's Spider-Man Remastered", "steam_appid": 1817070, "storage_gb": 75, "ssd": false,
-      "minimum":     { "cpu": ["i3-4160"], "gpu": ["gtx 950", "rx 470"], "ram_gb": 8, "vram_gb": 2 },
-      "recommended": { "cpu": ["i5-4670", "ryzen 5 1600"], "gpu": ["gtx 1060", "rx 580"], "ram_gb": 16, "vram_gb": 6 }
+      "name": "Marvel's Spider-Man Remastered",
+      "steam_appid": 1817070,
+      "storage_gb": 75,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "i3-4160"
+        ],
+        "gpu": [
+          "gtx 950",
+          "rx 470"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 2
+      },
+      "recommended": {
+        "cpu": [
+          "i5-4670",
+          "ryzen 5 1600"
+        ],
+        "gpu": [
+          "gtx 1060",
+          "rx 580"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 6
+      }
     },
     {
-      "name": "The Witcher 3: Wild Hunt", "steam_appid": 292030, "storage_gb": 50, "ssd": false,
-      "minimum":     { "cpu": ["i5-2500k", "phenom ii x4 940"], "gpu": ["gtx 770", "r9 290"], "ram_gb": 6, "vram_gb": 2 },
-      "recommended": { "cpu": ["i5-7400", "ryzen 5 1600"], "gpu": ["gtx 1070", "rx 480"], "ram_gb": 8, "vram_gb": 4 }
+      "name": "The Witcher 3: Wild Hunt",
+      "steam_appid": 292030,
+      "storage_gb": 50,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "i5-2500k",
+          "phenom ii x4 940"
+        ],
+        "gpu": [
+          "gtx 770",
+          "r9 290"
+        ],
+        "ram_gb": 6,
+        "vram_gb": 2
+      },
+      "recommended": {
+        "cpu": [
+          "i5-7400",
+          "ryzen 5 1600"
+        ],
+        "gpu": [
+          "gtx 1070",
+          "rx 480"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 4
+      }
     },
     {
-      "name": "Monster Hunter Wilds", "steam_appid": 2246340, "storage_gb": 75, "ssd": true,
-      "minimum":     { "cpu": ["i5-10400", "i3-12100", "ryzen 5 3600"], "gpu": ["gtx 1660 super", "rx 5500 xt"], "ram_gb": 16, "vram_gb": 6 },
-      "recommended": { "cpu": ["i5-11600k", "i5-12400", "ryzen 5 3600x", "ryzen 5 5500"], "gpu": ["rtx 2070 super", "rtx 4060", "rx 6700 xt"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Monster Hunter Wilds",
+      "steam_appid": 2246340,
+      "storage_gb": 75,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i5-10400",
+          "i3-12100",
+          "ryzen 5 3600"
+        ],
+        "gpu": [
+          "gtx 1660 super",
+          "rx 5500 xt"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 6
+      },
+      "recommended": {
+        "cpu": [
+          "i5-11600k",
+          "i5-12400",
+          "ryzen 5 3600x",
+          "ryzen 5 5500"
+        ],
+        "gpu": [
+          "rtx 2070 super",
+          "rtx 4060",
+          "rx 6700 xt"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Helldivers 2", "steam_appid": 553850, "storage_gb": 100, "ssd": true,
-      "minimum":     { "cpu": ["i7-4790k", "ryzen 5 1500x"], "gpu": ["gtx 1050 ti", "rx 470"], "ram_gb": 8, "vram_gb": 4 },
-      "recommended": { "cpu": ["i7-9700k", "ryzen 7 3700x"], "gpu": ["rtx 2060", "rx 6600 xt"], "ram_gb": 16, "vram_gb": 6 }
+      "name": "Helldivers 2",
+      "steam_appid": 553850,
+      "storage_gb": 100,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i7-4790k",
+          "ryzen 5 1500x"
+        ],
+        "gpu": [
+          "gtx 1050 ti",
+          "rx 470"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 4
+      },
+      "recommended": {
+        "cpu": [
+          "i7-9700k",
+          "ryzen 7 3700x"
+        ],
+        "gpu": [
+          "rtx 2060",
+          "rx 6600 xt"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 6
+      }
     },
     {
-      "name": "Palworld", "steam_appid": 1623730, "storage_gb": 40, "ssd": true,
-      "minimum":     { "cpu": ["i5-3570k"], "gpu": ["gtx 1050"], "ram_gb": 16, "vram_gb": 2 },
-      "recommended": { "cpu": ["i9-9900k"], "gpu": ["rtx 2070"], "ram_gb": 32, "vram_gb": 8 }
+      "name": "Palworld",
+      "steam_appid": 1623730,
+      "storage_gb": 40,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i5-3570k"
+        ],
+        "gpu": [
+          "gtx 1050"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 2
+      },
+      "recommended": {
+        "cpu": [
+          "i9-9900k"
+        ],
+        "gpu": [
+          "rtx 2070"
+        ],
+        "ram_gb": 32,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Dragon's Dogma 2", "steam_appid": 2054970, "storage_gb": 100, "ssd": true,
-      "minimum":     { "cpu": ["i5-10600", "ryzen 5 3600"], "gpu": ["gtx 1070", "rx 5500 xt"], "ram_gb": 16, "vram_gb": 8 },
-      "recommended": { "cpu": ["i7-10700", "ryzen 5 3600x"], "gpu": ["rtx 2080", "rx 6700"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Dragon's Dogma 2",
+      "steam_appid": 2054970,
+      "storage_gb": 100,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i5-10600",
+          "ryzen 5 3600"
+        ],
+        "gpu": [
+          "gtx 1070",
+          "rx 5500 xt"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      },
+      "recommended": {
+        "cpu": [
+          "i7-10700",
+          "ryzen 5 3600x"
+        ],
+        "gpu": [
+          "rtx 2080",
+          "rx 6700"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Resident Evil 4", "steam_appid": 2050650, "storage_gb": 67, "ssd": false,
-      "minimum":     { "cpu": ["ryzen 5 1500x", "i5-7500"], "gpu": ["rx 560", "gtx 1050 ti"], "ram_gb": 8, "vram_gb": 4 },
-      "recommended": { "cpu": ["ryzen 5 3600", "i7-8700"], "gpu": ["rx 5700", "gtx 1070"], "ram_gb": 16, "vram_gb": 8 }
+      "name": "Resident Evil 4",
+      "steam_appid": 2050650,
+      "storage_gb": 67,
+      "ssd": false,
+      "minimum": {
+        "cpu": [
+          "ryzen 5 1500x",
+          "i5-7500"
+        ],
+        "gpu": [
+          "rx 560",
+          "gtx 1050 ti"
+        ],
+        "ram_gb": 8,
+        "vram_gb": 4
+      },
+      "recommended": {
+        "cpu": [
+          "ryzen 5 3600",
+          "i7-8700"
+        ],
+        "gpu": [
+          "rx 5700",
+          "gtx 1070"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      }
     },
     {
-      "name": "Indiana Jones and the Great Circle", "steam_appid": 2677660, "storage_gb": 120, "ssd": true,
-      "minimum":     { "cpu": ["i7-10700k", "ryzen 7 3700x"], "gpu": ["rtx 2060 super", "rx 6600"], "ram_gb": 16, "vram_gb": 8 },
-      "recommended": { "cpu": ["i7-12700k", "ryzen 7 7700"], "gpu": ["rtx 3080 ti", "rx 7700 xt"], "ram_gb": 32, "vram_gb": 12 }
+      "name": "Indiana Jones and the Great Circle",
+      "steam_appid": 2677660,
+      "storage_gb": 120,
+      "ssd": true,
+      "minimum": {
+        "cpu": [
+          "i7-10700k",
+          "ryzen 7 3700x"
+        ],
+        "gpu": [
+          "rtx 2060 super",
+          "rx 6600"
+        ],
+        "ram_gb": 16,
+        "vram_gb": 8
+      },
+      "recommended": {
+        "cpu": [
+          "i7-12700k",
+          "ryzen 7 7700"
+        ],
+        "gpu": [
+          "rtx 3080 ti",
+          "rx 7700 xt"
+        ],
+        "ram_gb": 32,
+        "vram_gb": 12
+      }
     }
   ]
 }

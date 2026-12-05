@@ -1,0 +1,34 @@
+app-id: io.github.Rayiumir.Gologah
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: gologah
+finish-args:
+  # Wayland + X11 rendering
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Steam search and update checks
+  - --share=network
+modules:
+  - name: gologah
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/gologah/cargo
+    build-commands:
+      - install -Dm644 ../../io.github.Rayiumir.Gologah.metainfo.xml -t ${DESTDIR}${FLATPAK_DEST}/share/metainfo/
+      - cargo --version
+      - cargo build --locked --release -p gologah
+      - install -Dm755 target/release/gologah ${DESTDIR}${FLATPAK_DEST}/bin/gologah
+      - install -Dm644 ../../logo/logo.png ${DESTDIR}${FLATPAK_DEST}/share/icons/hicolor/512x512/apps/io.github.Rayiumir.Gologah.png
+      - desktop-file-edit --set-key=Exec --set-value=gologah ../../debian/gologah.desktop
+      - desktop-file-validate ../../debian/gologah.desktop
+      - install -Dm644 ../../debian/gologah.desktop ${DESTDIR}${FLATPAK_DEST}/share/applications/io.github.Rayiumir.Gologah.desktop
+    sources:
+      - type: dir
+        path: ..

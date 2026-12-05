@@ -1,0 +1,28 @@
+[package]
+name = "gologah-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Hardware detection, bottleneck analysis, game requirement evaluation and reporting"
+readme = "../../README.md"
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+sysinfo.workspace = true
+time.workspace = true
+ureq.workspace = true
+sha2.workspace = true
+libloading.workspace = true
+ed25519-dalek.workspace = true
+
+# D3DKMT/DXGI GPU telemetry on Windows.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Wdk",
+    "Wdk_Graphics_Direct3D",
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+] }

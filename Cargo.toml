@@ -1,36 +1,18 @@
-[package]
-name = "gologah"
+# Workspace: `gologah-core` (library), `gologah-cli` (terminal UI), and
+# `gologah` (the Rune desktop app). Data files and assets live at the repo
+# root and are embedded by the core crate.
+
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/cli", "crates/gui"]
+
+[workspace.package]
 version = "1.1.0"
 edition = "2024"
-description = "Desktop app that finds system bottlenecks and shows each game's hardware limits"
 license = "GPL-3.0"
-readme = "README.md"
-keywords = ["bottleneck", "hardware", "gaming", "steam"]
-categories = ["games"]
 
-[package.metadata.deb]
-maintainer = "Gologah contributors <rayiumir@users.noreply.github.com>"
-copyright = "2026 Gologah contributors"
-license-file = ["LICENSE", "0"]
-extended-description = "Desktop application for identifying hardware bottlenecks and comparing a PC with game requirements."
-depends = "$auto, libfontconfig1, libvulkan1, libwayland-client0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0"
-section = "utils"
-priority = "optional"
-assets = [
-    ["target/release/gologah", "usr/bin/gologah", "755"],
-    ["debian/gologah.desktop", "usr/share/applications/gologah.desktop", "644"],
-    ["logo/logo.png", "usr/share/pixmaps/gologah.png", "644"],
-    ["README.md", "usr/share/doc/gologah/README.md", "644"],
-]
-
-[lib]
-path = "src/lib.rs"
-
-[[bin]]
-name = "gologah"
-path = "src/app/main.rs"
-
-[dependencies]
+[workspace.dependencies]
+gologah-core = { path = "crates/core" }
 anyhow = "1.0.105"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -39,8 +21,8 @@ sysinfo = "0.40.4"
 time = { version = "0.3", features = ["formatting", "parsing"] }
 ureq = { version = "3.5.2", features = ["json"] }
 sha2 = "0.10"
-rune = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", features = ["native-file-dialog"] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", default-features = false }
+libloading = "0.8"
+ed25519-dalek = "2"
 
 # Rune's vendored crates. Cargo doesn't inherit patches from a dependency, so
 # every app that builds Rune repeats this table at the same revision.
