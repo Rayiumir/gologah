@@ -12,7 +12,7 @@
 // - duplicate Steam app ids
 
 use crate::db::{self, tokenize};
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 // The schema version these tables were last migrated to. Bump when the
 // on-disk format gains fields, and add a migration note in the loader.
@@ -35,7 +35,7 @@ fn lint_hardware(problems: &mut Vec<String>) {
     let gpu_entries = d.gpu_keys().collect::<Vec<_>>();
     for (kind, entries) in [("cpu", cpu_entries), ("gpu", gpu_entries)] {
         for (key, score) in entries {
-            if score < 1 || score > 1_000_000 {
+            if !(1..=1_000_000).contains(&score) {
                 problems.push(format!(
                     "{kind} `{key}`: score {score} outside the documented range"
                 ));
