@@ -6,6 +6,7 @@ use crate::hw::SystemInfo;
 use crate::hw::gib;
 use crate::i18n::{is_en, t};
 use crate::monitor::{Sample, Summary};
+use crate::tf;
 use std::fmt::Write;
 
 const VAZIR_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Vazirmatn-Regular.ttf");
@@ -100,7 +101,7 @@ main{{max-width:1050px;margin:0 auto;padding:24px 16px}}h1{{margin:0 0 4px;font-
 .tag{{display:inline-block;white-space:nowrap;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid currentColor}}
 .tag.crit{{color:var(--crit)}}.tag.warn{{color:var(--warn)}}.tag.ok{{color:var(--ok)}}.tag.info{{color:var(--info)}}
 .scroll{{overflow-x:auto}}table{{width:100%;border-collapse:collapse;font-size:14px}}th,td{{padding:7px 8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}}
-th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
+th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}.legend{{display:inline-flex;align-items:center;gap:5px;margin-inline-end:12px;font-size:13px}}.dot{{width:10px;height:10px;border-radius:99px;display:inline-block}}.legend-row{{margin-top:6px}}
 </style></head><body><main>
 <h1>{title}</h1><div class="mut">{subtitle}</div>"#,
         title = t("گزارش گلوگاه سیستم", "System Bottleneck Report"),
@@ -159,6 +160,12 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
         t("سطح گرافیکی مورد انتظار (1080p)", "Expected preset (1080p)"),
         r.analysis.tier.clone(),
     );
+    if let Some((w, h)) = s.display {
+        tile(t("نمایشگر", "Display"), format!("{w} × {h}"));
+    }
+    if s.laptop {
+        tile(t("فرم فاکتور", "Form factor"), t("لپ‌تاپ", "Laptop").into());
+    }
     h.push_str("</div>");
 
     // Findings
@@ -294,28 +301,80 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
 }
 
 fn monitor_chart(samples: &[Sample]) -> String {
+    let (w, height) = (940.0f32, 200.0f32);
+    let n = samples.len();
     let polyline = |value: &dyn Fn(&Sample) -> Option<f32>| {
         samples
             .iter()
             .enumerate()
             .filter_map(|(index, sample)| {
                 let value = value(sample)?;
-                let x = index as f32 * 900.0 / (samples.len() - 1) as f32 + 20.0;
+                let x = index as f32 * (w - 40.0) / (n - 1) as f32 + 20.0;
                 let y = 180.0 - value.clamp(0.0, 100.0) * 1.5;
                 Some(format!("{x:.1},{y:.1}"))
             })
             .collect::<Vec<_>>()
             .join(" ")
     };
-    let cpu = polyline(&|sample| Some(sample.cpu_total));
-    let gpu = polyline(&|sample| sample.gpu_util);
-    let ram = polyline(&|sample| Some(sample.ram_pct));
+    let series = [
+        (("CPU", "CPU"), polyline(&|s| Some(s.cpu_total)), "#2b6cb0"),
+        (("GPU", "GPU"), polyline(&|s| s.gpu_util), "#805ad5"),
+        (("رم", "RAM"), polyline(&|s| Some(s.ram_pct)), "#1f8a4c"),
+        (("VRAM", "VRAM"), polyline(&|s| s.vram_pct), "#dd6b20"),
+        (
+            ("دمای GPU", "GPU temp"),
+            polyline(&|s| s.gpu_temp),
+            "#c53030",
+        ),
+    ];
+    let paths: String = series
+        .iter()
+        .filter(|(_, points, _)| !points.is_empty())
+        .map(|(_, points, color)| {
+            format!(
+                r#"<polyline points="{points}" fill="none" stroke="{color}" stroke-width="3"/>"#
+            )
+        })
+        .collect();
+    let legend: String = series
+        .iter()
+        .filter(|(_, points, _)| !points.is_empty())
+        .map(|((fa, en), _, color)| {
+            let label = t(fa, en);
+            format!(
+                r#"<span class="legend"><span class="dot" style="background:{color}"></span>{}</span>"#,
+                esc(label)
+            )
+        })
+        .collect();
+
+    // Hover targets: one circle every few samples, with a tooltip carrying the
+    // exact values at that second.
+    let step = (n / 20).max(1);
+    let mut dots = String::new();
+    for (index, sample) in samples.iter().enumerate().step_by(step) {
+        let x = index as f32 * (w - 40.0) / (n - 1) as f32 + 20.0;
+        let y = 180.0 - sample.cpu_total.clamp(0.0, 100.0) * 1.5;
+        let pct = |v: Option<f32>| v.map(|x| format!("{x:.0}%")).unwrap_or_else(|| "—".into());
+        let title = tf!(
+            "{} ثانیه — CPU {} · GPU {} · رم {}",
+            "t+{} s — CPU {} · GPU {} · RAM {}",
+            index,
+            pct(Some(sample.cpu_total)),
+            pct(sample.gpu_util),
+            pct(Some(sample.ram_pct))
+        );
+        dots.push_str(&format!(
+            r##"<circle cx="{x:.1}" cy="{y:.1}" r="4" fill="#2b6cb0"><title>{title}</title></circle>"##
+        ));
+    }
+
     format!(
-        "<div class=\"card\"><svg viewBox=\"0 0 940 200\" role=\"img\" aria-label=\"{}\" style=\"width:100%;height:auto\"><polyline points=\"{cpu}\" fill=\"none\" stroke=\"#2b6cb0\" stroke-width=\"3\"/><polyline points=\"{gpu}\" fill=\"none\" stroke=\"#805ad5\" stroke-width=\"3\"/><polyline points=\"{ram}\" fill=\"none\" stroke=\"#1f8a4c\" stroke-width=\"3\"/></svg><div class=\"mut\">CPU · GPU · RAM</div></div>",
+        "<div class=\"card\"><svg viewBox=\"0 0 {w} {height}\" role=\"img\" aria-label=\"{}\" style=\"width:100%;height:auto\">{paths}{dots}</svg><div class=\"legend-row mut\">{legend}</div></div>",
         t(
             "نمودار تاریخی مصرف قطعات",
             "Historical component utilization chart"
-        )
+        ),
     )
 }
 

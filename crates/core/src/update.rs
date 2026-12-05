@@ -12,6 +12,7 @@
 // GitHub publishes a SHA-256 digest for the file it is checked as well.
 
 use anyhow::{Context, Result, anyhow, bail};
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -21,6 +22,12 @@ use std::time::{Duration, Instant};
 
 pub const REPO: &str = "Rayiumir/gologah";
 pub const RELEASES_URL: &str = "https://github.com/Rayiumir/gologah/releases";
+
+// Ed25519 public key (hex) of the release signing key. While empty, updates
+// rely on the HTTPS origin plus the SHA-256 digest GitHub publishes for every
+// asset. Once releases carry `<asset>.sig` sidecars and this key is set,
+// unsigned installers are refused outright.
+pub const RELEASE_SIGNING_PUBKEY: &str = "";
 
 // Switches for a `.exe` installer. Empty shows the installer's own wizard.
 // Use `&["/S"]` for NSIS or `&["/VERYSILENT", "/NORESTART"]` for Inno Setup
@@ -36,6 +43,8 @@ pub struct Asset {
     pub size: u64,
     // Lower-case hex SHA-256, when GitHub provides one.
     pub sha256: Option<String>,
+    // Download URL of a detached Ed25519 signature sidecar, when published.
+    pub signature_url: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,6 +184,19 @@ pub fn release_from_json(
     if r.draft || r.prerelease || !is_newer(&r.tag_name, current) {
         return Ok(None);
     }
+    let installer_name = r
+        .assets
+        .iter()
+        .filter(|a| is_release_url(&a.browser_download_url))
+        .filter_map(|a| installer_rank(&a.name, os, arch).map(|rank| (rank, a.name.clone())))
+        .min_by_key(|(rank, _)| *rank)
+        .map(|(_, name)| name);
+    let sidecar = installer_name.as_ref().and_then(|name| {
+        r.assets
+            .iter()
+            .find(|s| s.name == format!("{name}.sig"))
+            .map(|s| s.browser_download_url.clone())
+    });
     let asset = r
         .assets
         .into_iter()
@@ -187,9 +209,11 @@ pub fn release_from_json(
                 .as_deref()
                 .and_then(|d| d.strip_prefix("sha256:"))
                 .map(str::to_ascii_lowercase),
-            name: a.name,
+            name: a.name.clone(),
             url: a.browser_download_url,
             size: a.size,
+            // The signature sidecar, if the release ships one for this file.
+            signature_url: sidecar,
         });
     Ok(Some(Release {
         version: clean_version(&r.tag_name),
@@ -278,12 +302,12 @@ fn download_with(
     let target = dir.join(name);
     let part = dir.join(format!("{}.part", name.to_string_lossy()));
 
-    let mut resp = agent.get(&asset.url).call().context(crate::i18n::t(
+    let mut response = agent.get(&asset.url).call().context(crate::i18n::t(
         "دانلود به‌روزرسانی ناموفق بود (اینترنت یا فیلترشکن را بررسی کنید)",
         "The update download failed (check your connection or proxy)",
     ))?;
-    let total = resp.body().content_length().unwrap_or(asset.size);
-    let mut reader = resp.body_mut().as_reader();
+    let total = response.body().content_length().unwrap_or(asset.size);
+    let mut reader = response.body_mut().as_reader();
     let mut file = std::fs::File::create(&part)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
@@ -329,9 +353,42 @@ fn download_with(
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
+    // Release signature (Ed25519), when the project publishes one. A missing
+    // sidecar fails the install once the signing key is configured.
+    if let Err(e) = check_signature(agent, asset, &part) {
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
     let _ = std::fs::remove_file(&target);
     std::fs::rename(&part, &target)?;
     Ok(Some(target))
+}
+
+// Download and check the `.sig` sidecar, if one is published and a signing
+// key is configured.
+fn check_signature(agent: &ureq::Agent, asset: &Asset, file: &Path) -> Result<()> {
+    let key = signing_key()?;
+    let Some(key) = key else {
+        return Ok(()); // no key published yet; HTTPS + digest still apply
+    };
+    let Some(url) = &asset.signature_url else {
+        bail!(crate::i18n::t(
+            "این انتشار امضای جداگانه ندارد و نصب خودکار متوقف شد",
+            "This release ships no signature sidecar; the automatic install was stopped",
+        ));
+    };
+    let mut response = agent
+        .get(url)
+        .call()
+        .context("the signature sidecar could not be downloaded")?;
+    let mut sidecar = Vec::new();
+    response
+        .body_mut()
+        .as_reader()
+        .read_to_end(&mut sidecar)
+        .context("the signature sidecar could not be read")?;
+    let message = std::fs::read(file).context("the downloaded file could not be re-read")?;
+    verify_signature(&message, &sidecar, &key)
 }
 
 fn verify(asset: &Asset, size: u64, sha256: &str) -> Result<()> {
@@ -352,6 +409,95 @@ fn verify(asset: &Asset, size: u64, sha256: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+// The configured release-signing key, if any. An empty constant means the
+// project has not published signatures yet; a malformed constant is a build
+// configuration error and is reported as one.
+fn signing_key() -> Result<Option<VerifyingKey>> {
+    if RELEASE_SIGNING_PUBKEY.is_empty() {
+        return Ok(None);
+    }
+    let bytes =
+        hex_decode(RELEASE_SIGNING_PUBKEY).context("RELEASE_SIGNING_PUBKEY is not valid hex")?;
+    if bytes.len() != 32 {
+        bail!("RELEASE_SIGNING_PUBKEY must be 32 bytes of hex");
+    }
+    let key = VerifyingKey::from_bytes(&bytes.try_into().expect("32 bytes"))
+        .context("RELEASE_SIGNING_PUBKEY is not a valid Ed25519 key")?;
+    Ok(Some(key))
+}
+
+// Verify a detached Ed25519 signature over `message`. The sidecar may be raw
+// 64 bytes, hex or base64 of the signature, or an armored PEM-style block.
+fn verify_signature(message: &[u8], sidecar: &[u8], key: &VerifyingKey) -> Result<()> {
+    let bytes: Vec<u8> = if sidecar.starts_with(b"-----BEGIN") {
+        base64_armored(sidecar)
+    } else if sidecar.len() == 64 {
+        sidecar.to_vec()
+    } else {
+        let text = String::from_utf8_lossy(sidecar);
+        let trimmed = text.trim();
+        hex_decode(trimmed)
+            .or_else(|| base64_decode(trimmed))
+            .with_context(|| "signature sidecar is neither hex, base64, nor raw bytes")?
+    };
+    if bytes.len() != 64 {
+        bail!("signature sidecar is not an Ed25519 signature (expected 64 bytes)");
+    }
+    let signature = Signature::from_slice(&bytes).context("malformed Ed25519 signature")?;
+    key.verify(message, &signature).map_err(|_| {
+        anyhow!(crate::i18n::t(
+            "امضای فایل به‌روزرسانی معتبر نیست؛ نصب انجام نشد",
+            "The update file's signature is invalid; it was not installed",
+        ))
+    })
+}
+
+fn base64_armored(sidecar: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(sidecar);
+    let body: String = text
+        .lines()
+        .filter(|l| !l.starts_with("-----"))
+        .collect::<Vec<_>>()
+        .join("");
+    base64_decode(&body).unwrap_or_default()
+}
+
+// Standard base64 with or without padding, RFC 4648.
+fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let stripped: Vec<u8> = text
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace() && *b != b'=')
+        .collect();
+    let mut out = Vec::with_capacity(stripped.len() * 3 / 4 + 3);
+    for chunk in stripped.chunks(4) {
+        let mut values = [0u32; 4];
+        for (i, &b) in chunk.iter().enumerate() {
+            values[i] = T.iter().position(|&c| c == b)? as u32;
+        }
+        let n = (values[0] << 18) | (values[1] << 12) | (values[2] << 6) | values[3];
+        let bytes = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+        // 4 symbols decode to 3 bytes, 3 to 2, 2 to 1.
+        out.extend_from_slice(&bytes[..chunk.len() * 3 / 4]);
+    }
+    Some(out)
+}
+
+fn hex_decode(text: &str) -> Option<Vec<u8>> {
+    let text = text.trim();
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.chunks(2) {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        out.push(((hi << 4) | lo) as u8);
+    }
+    Some(out)
 }
 
 // ---------- Install and restart ----------
@@ -651,6 +797,7 @@ mod tests {
             url,
             size: body.len() as u64,
             sha256: Some(hex(&Sha256::digest(body))),
+            signature_url: None,
         }
     }
 
@@ -850,5 +997,45 @@ mod tests {
             Err(e) => assert!(e.to_string().contains("pkexec"), "{e}"), // polkit not installed here
         }
         assert!(plan_for(Path::new("/tmp/x.rpm"), Path::new("/usr/bin/gologah")).is_err());
+    }
+
+    #[test]
+    fn signatures_verify_or_reject_tampering() {
+        use ed25519_dalek::{Signer, SigningKey};
+        // Fixed test key, not a real one.
+        let seed = [7u8; 32];
+        let signing = SigningKey::from_bytes(&seed);
+        let verifying = signing.verifying_key();
+        let message = b"gologah installer bytes";
+        let signature = signing.sign(message);
+
+        assert!(super::verify_signature(message, &signature.to_bytes(), &verifying).is_ok());
+        // Hex sidecar.
+        let hex: String = signature
+            .to_bytes()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert!(super::verify_signature(message, hex.as_bytes(), &verifying).is_ok());
+        // Tampered message fails.
+        assert!(super::verify_signature(b"tampered", &signature.to_bytes(), &verifying).is_err());
+        // Wrong length fails.
+        assert!(super::verify_signature(message, &signature.to_bytes()[..32], &verifying).is_err());
+    }
+
+    #[test]
+    fn base64_decode_matches_rfc4648() {
+        assert_eq!(super::base64_decode("Zg==").unwrap(), b"f");
+        assert_eq!(super::base64_decode("Zm8=").unwrap(), b"fo");
+        assert_eq!(super::base64_decode("Zm9v").unwrap(), b"foo");
+        assert_eq!(super::base64_decode("Zm9vYmFy").unwrap(), b"foobar");
+        assert_eq!(super::base64_decode("not base64!"), None);
+    }
+
+    #[test]
+    fn hex_decode_round_trips() {
+        assert_eq!(super::hex_decode("0aFF").unwrap(), vec![0x0a, 0xff]);
+        assert_eq!(super::hex_decode("abc"), None);
+        assert_eq!(super::hex_decode("zz"), None);
     }
 }
