@@ -13,13 +13,13 @@ mod steam_ui;
 mod style;
 mod update_ui;
 
-use gologah::analyze::{self, Analysis};
-use gologah::games::{self, Evaluation, Game, installed::InstalledGame};
-use gologah::hw::{self, SystemInfo};
-use gologah::i18n::{self, Lang, t};
-use gologah::monitor::{self, Diagnosis, Sample, Sampler};
-use gologah::storage::{MonitorSession, Storage};
-use gologah::tf;
+use gologah_core::analyze::{self, Analysis};
+use gologah_core::games::{self, Evaluation, Game, installed::InstalledGame};
+use gologah_core::hw::{self, SystemInfo};
+use gologah_core::i18n::{self, Lang, t};
+use gologah_core::monitor::{self, Diagnosis, Sample, Sampler};
+use gologah_core::storage::{MonitorSession, Storage};
+use gologah_core::tf;
 use rune::{
     AppSpec, Cx, Direction, El, Image, ImageCache, SurfaceFit, TextEdit, Tx, Waker, col, el, row,
     spacer, text,
@@ -34,10 +34,10 @@ use std::time::Duration;
 use style::{BODY, H1, SMALL, SMALL_STRONG, pal};
 
 const FONTS: &[&[u8]] = &[
-    include_bytes!("../../assets/fonts/Vazirmatn-Regular.ttf"),
-    include_bytes!("../../assets/fonts/Vazirmatn-Medium.ttf"),
-    include_bytes!("../../assets/fonts/Vazirmatn-SemiBold.ttf"),
-    include_bytes!("../../assets/fonts/Vazirmatn-Bold.ttf"),
+    include_bytes!("../../../assets/fonts/Vazirmatn-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/Vazirmatn-Medium.ttf"),
+    include_bytes!("../../../assets/fonts/Vazirmatn-SemiBold.ttf"),
+    include_bytes!("../../../assets/fonts/Vazirmatn-Bold.ttf"),
 ];
 
 // Samples kept for the charts (one per second).
@@ -165,7 +165,7 @@ fn init() -> State {
 
 fn setup(s: &mut State, wake: Waker) {
     let logo_cache = ImageCache::new(wake.clone());
-    s.logo = Some(logo_cache.load(include_bytes!("../../logo/logo.png").to_vec()));
+    s.logo = Some(logo_cache.load(include_bytes!("../../../logo/logo.png").to_vec()));
     s.logo_cache = Some(logo_cache);
     if s.demo {
         return;
@@ -196,7 +196,7 @@ fn setup(s: &mut State, wake: Waker) {
     }
     s.waker = Some(wake.clone());
     start_scan(s);
-    std::thread::spawn(gologah::update::clean_scratch); // installer left by the last update
+    std::thread::spawn(gologah_core::update::clean_scratch); // installer left by the last update
     update_ui::start_check(s, false);
     let (sample_tx, sample_rx) = channel();
     let monitor_gpu_signal = s.monitor_gpu_signal.clone();
@@ -294,7 +294,7 @@ pub fn save_report(s: &State, path: &Path) -> std::io::Result<()> {
     let unknown: Vec<&InstalledGame> = s.unknown_installed.iter().collect();
     let samples: Vec<Sample> = s.history.iter().cloned().collect();
     let summary = (samples.len() >= 3).then(|| monitor::summarize(&samples));
-    let html = gologah::report::render(&gologah::report::ReportInput {
+    let html = gologah_core::report::render(&gologah_core::report::ReportInput {
         sys,
         analysis,
         evaluations: &evaluations,
@@ -578,7 +578,7 @@ pub fn set_game_gpu(s: &mut State, game_id: String, game_name: String, identity:
 pub fn import_benchmarks_file(s: &mut State, path: &Path) {
     let result = std::fs::read_to_string(path)
         .map_err(anyhow::Error::from)
-        .and_then(|json| gologah::benchmark::BenchmarkBundle::from_json(&json))
+        .and_then(|json| gologah_core::benchmark::BenchmarkBundle::from_json(&json))
         .and_then(|bundle| {
             let Some(storage) = &s.storage else {
                 anyhow::bail!("local database is unavailable");
@@ -930,7 +930,7 @@ pub fn empty_note(p: &style::Pal, msg: &str) -> El {
 }
 
 fn main() {
-    let _ = rune::set_app_icon(include_bytes!("../../logo/logo.png").to_vec());
+    let _ = rune::set_app_icon(include_bytes!("../../../logo/logo.png").to_vec());
     rune::run(AppSpec::<State> {
         min_size: Some((820.0, 560.0)),
         scenes: demo::SCENES,

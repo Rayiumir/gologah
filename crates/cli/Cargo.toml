@@ -1,0 +1,16 @@
+[package]
+name = "gologah-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Terminal interface for gologah: scan, monitor, and report from the command line"
+
+[[bin]]
+name = "gologah-cli"
+path = "src/main.rs"
+
+[dependencies]
+gologah-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }

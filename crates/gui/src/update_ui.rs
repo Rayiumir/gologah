@@ -6,13 +6,13 @@
 // - Don't show again: stay quiet until a newer version than this one appears
 //
 // "Check for updates" on the Settings page always shows the dialog, even for a
-// version that was skipped or snoozed. The work itself lives in `gologah::update`.
+// version that was skipped or snoozed. The work itself lives in `gologah_core::update`.
 
 use crate::State;
 use crate::style::{BODY, Pal, SMALL, SMALL_STRONG, button, meter};
-use gologah::i18n::{ltr, t};
-use gologah::tf;
-use gologah::update::{self, Release};
+use gologah_core::i18n::{ltr, t};
+use gologah_core::tf;
+use gologah_core::update::{self, Release};
 use rune::{Direction, El, Tx, col, row, text};
 use rune_kit::{Dialog, Kit};
 use std::path::PathBuf;

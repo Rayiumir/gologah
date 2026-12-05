@@ -1,8 +1,8 @@
 // Shared look: palette, type scale and small building blocks (cards, pills,
 // bars, sparklines).
 
-use gologah::analyze::Severity;
-use gologah::games::Status;
+use gologah_core::analyze::Severity;
+use gologah_core::games::Status;
 use rune::{Color, El, Shape, TextStyle, canvas, col, el, oklch, oklcha, row, text, tok};
 
 pub const H1: TextStyle = TextStyle::new(22.0, 700.0);

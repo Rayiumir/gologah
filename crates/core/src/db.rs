@@ -4,7 +4,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-const HARDWARE_JSON: &str = include_str!("../data/hardware.json");
+const HARDWARE_JSON: &str = include_str!("../../../data/hardware.json");
 
 #[derive(Deserialize)]
 struct RawDb {

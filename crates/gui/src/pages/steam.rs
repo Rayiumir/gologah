@@ -6,9 +6,9 @@ use super::{page, scroller};
 use crate::State;
 use crate::steam_ui::Phase;
 use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, banner, button, card};
-use gologah::i18n::t;
-use gologah::steam::RawLevel;
-use gologah::tf;
+use gologah_core::i18n::t;
+use gologah_core::steam::RawLevel;
+use gologah_core::tf;
 use rune::{Direction, El, Tx, col, row, text};
 use rune_kit::{Kit, TextField};
 

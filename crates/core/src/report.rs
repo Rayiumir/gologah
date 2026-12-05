@@ -8,8 +8,8 @@ use crate::i18n::{is_en, t};
 use crate::monitor::{Sample, Summary};
 use std::fmt::Write;
 
-const VAZIR_REGULAR: &[u8] = include_bytes!("../assets/fonts/Vazirmatn-Regular.ttf");
-const VAZIR_BOLD: &[u8] = include_bytes!("../assets/fonts/Vazirmatn-Bold.ttf");
+const VAZIR_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Vazirmatn-Regular.ttf");
+const VAZIR_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Vazirmatn-Bold.ttf");
 
 // Standard base64 (RFC 4648) for embedding the font as a data: URI.
 fn base64(data: &[u8]) -> String {

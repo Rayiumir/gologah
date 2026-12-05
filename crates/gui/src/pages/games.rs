@@ -3,14 +3,14 @@
 use super::{page, scroller};
 use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, button, card, pill};
 use crate::{GameFilter, GameRow, State, empty_note};
-use gologah::analyze::Component;
-use gologah::benchmark::FpsQuery;
-use gologah::games::installed::InstalledGame;
-use gologah::games::{Evaluation, Status};
-use gologah::hw::SystemInfo;
-use gologah::hw::gib;
-use gologah::i18n::t;
-use gologah::tf;
+use gologah_core::analyze::Component;
+use gologah_core::benchmark::FpsQuery;
+use gologah_core::games::installed::InstalledGame;
+use gologah_core::games::{Evaluation, Status};
+use gologah_core::hw::SystemInfo;
+use gologah_core::hw::gib;
+use gologah_core::i18n::t;
+use gologah_core::tf;
 use rune::{Direction, El, col, el, row, text};
 
 pub fn view(s: &State, sys: &SystemInfo, p: &Pal) -> El {
@@ -430,7 +430,7 @@ fn detail_row(p: &Pal, a: &str, b: &str, c: &str, d: &str, head: bool) -> El {
         if head {
             cell(s, w)
         } else {
-            cell(&gologah::i18n::ltr(s), w)
+            cell(&gologah_core::i18n::ltr(s), w)
         }
     };
     row()

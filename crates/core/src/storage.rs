@@ -8,7 +8,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 pub struct Storage {
     connection: Connection,
@@ -82,8 +82,9 @@ impl Storage {
         self.connection.execute(
             "INSERT INTO monitor_samples (
                 session_id, captured_at, gpu_identity, cpu_total, cpu_max_core,
-                gpu_util, vram_pct, ram_pct, swap_used_mb, disk_busy_pct, disk_mb_s, cpu_temp
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                gpu_util, vram_pct, ram_pct, swap_used_mb, disk_busy_pct, disk_mb_s, cpu_temp,
+                gpu_temp, gpu_power_w, gpu_clock_mhz
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             rusqlite::params![
                 session_id,
                 timestamp_now()?,
@@ -97,6 +98,9 @@ impl Storage {
                 sample.disk_busy_pct,
                 sample.disk_mb_s,
                 sample.cpu_temp,
+                sample.gpu_temp,
+                sample.gpu_power_w,
+                sample.gpu_clock_mhz,
             ],
         )?;
         Ok(())
@@ -123,7 +127,7 @@ impl Storage {
     pub fn monitor_samples(&self, session_id: i64) -> Result<Vec<Sample>> {
         let mut statement = self.connection.prepare(
             "SELECT cpu_total, cpu_max_core, gpu_util, vram_pct, gpu_identity, ram_pct, swap_used_mb,
-                    disk_busy_pct, disk_mb_s, cpu_temp
+                    disk_busy_pct, disk_mb_s, cpu_temp, gpu_temp, gpu_power_w, gpu_clock_mhz
              FROM monitor_samples WHERE session_id = ?1 ORDER BY id",
         )?;
         let rows = statement.query_map([session_id], |row| {
@@ -138,6 +142,9 @@ impl Storage {
                 disk_busy_pct: row.get(7)?,
                 disk_mb_s: row.get(8)?,
                 cpu_temp: row.get(9)?,
+                gpu_temp: row.get(10)?,
+                gpu_power_w: row.get(11)?,
+                gpu_clock_mhz: row.get(12)?,
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -147,11 +154,11 @@ impl Storage {
     pub fn monitor_csv(&self, session_id: i64) -> Result<String> {
         let mut statement = self.connection.prepare(
             "SELECT captured_at, gpu_identity, cpu_total, cpu_max_core, gpu_util, vram_pct, ram_pct,
-                    swap_used_mb, disk_busy_pct, disk_mb_s, cpu_temp
+                    swap_used_mb, disk_busy_pct, disk_mb_s, cpu_temp, gpu_temp, gpu_power_w, gpu_clock_mhz
              FROM monitor_samples WHERE session_id = ?1 ORDER BY id",
         )?;
         let mut csv = String::from(
-            "captured_at,gpu_identity,cpu_total,cpu_max_core,gpu_util,vram_pct,ram_pct,swap_used_mb,disk_busy_pct,disk_mb_s,cpu_temp\n",
+            "captured_at,gpu_identity,cpu_total,cpu_max_core,gpu_util,vram_pct,ram_pct,swap_used_mb,disk_busy_pct,disk_mb_s,cpu_temp,gpu_temp,gpu_power_w,gpu_clock_mhz\n",
         );
         let mut rows = statement.query([session_id])?;
         while let Some(row) = rows.next()? {
@@ -167,6 +174,9 @@ impl Storage {
                 optional_csv(row.get(8)?),
                 row.get::<_, f32>(9)?.to_string(),
                 optional_csv(row.get(10)?),
+                optional_csv(row.get(11)?),
+                optional_csv(row.get(12)?),
+                optional_csv(row.get(13)?),
             ];
             csv.push_str(
                 &values
@@ -419,7 +429,10 @@ impl Storage {
                     swap_used_mb REAL NOT NULL,
                     disk_busy_pct REAL,
                     disk_mb_s REAL NOT NULL,
-                    cpu_temp REAL
+                    cpu_temp REAL,
+                    gpu_temp REAL,
+                    gpu_power_w REAL,
+                    gpu_clock_mhz REAL
                 );
                 CREATE INDEX monitor_samples_session_time ON monitor_samples(session_id, captured_at);
                 CREATE TABLE steam_cache (
@@ -510,6 +523,16 @@ impl Storage {
                 );
                 CREATE INDEX component_benchmark_model ON component_benchmark_observations(component, model, benchmark_name);",
             )?;
+            transaction.pragma_update(None, "user_version", 3)?;
+            transaction.commit()?;
+        }
+        if version <= 3 && version > 0 {
+            let transaction = connection.unchecked_transaction()?;
+            transaction.execute_batch(
+                "ALTER TABLE monitor_samples ADD COLUMN gpu_temp REAL;
+                 ALTER TABLE monitor_samples ADD COLUMN gpu_power_w REAL;
+                 ALTER TABLE monitor_samples ADD COLUMN gpu_clock_mhz REAL;",
+            )?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }
@@ -576,7 +599,7 @@ mod tests {
                 .connection()
                 .pragma_query_value(None, "user_version", |row| row.get(0))
                 .unwrap();
-            assert_eq!(version, 3);
+            assert_eq!(version, 4);
             let tables: i64 = storage.connection().query_row(
                 "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('monitor_samples', 'steam_cache', 'benchmark_observations', 'game_profiles')",
                 [],
@@ -589,7 +612,7 @@ mod tests {
             .connection()
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         drop(storage);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
@@ -622,6 +645,9 @@ mod tests {
             disk_busy_pct: None,
             disk_mb_s: 4.5,
             cpu_temp: Some(72.0),
+            gpu_temp: Some(67.0),
+            gpu_power_w: Some(142.5),
+            gpu_clock_mhz: Some(2475.0),
         };
         storage.record_monitor_sample(session_id, &sample).unwrap();
         storage.stop_monitor_session(session_id).unwrap();
@@ -634,8 +660,12 @@ mod tests {
         assert_eq!(samples[0].gpu_identity.as_deref(), Some("0000:01:00.0"));
         assert_eq!(samples[0].gpu_util, Some(92.0));
         assert_eq!(samples[0].cpu_total, 37.5);
+        assert_eq!(samples[0].gpu_temp, Some(67.0));
+        assert_eq!(samples[0].gpu_power_w, Some(142.5));
+        assert_eq!(samples[0].gpu_clock_mhz, Some(2475.0));
         let csv = storage.monitor_csv(session_id).unwrap();
         assert!(csv.starts_with("captured_at,gpu_identity,cpu_total,cpu_max_core"));
+        assert!(csv.contains("gpu_temp,gpu_power_w,gpu_clock_mhz"));
         assert!(csv.contains("0000:01:00.0"));
 
         storage.delete_monitor_session(session_id).unwrap();
@@ -785,8 +815,26 @@ mod tests {
     fn migrates_version_one_database_for_max_fps() {
         let path = temp_database();
         let connection = rusqlite::Connection::open(&path).unwrap();
+        // Shaped like a real v1 database: monitor tables without the native
+        // telemetry columns, and benchmark observations without fps_max.
         connection.execute_batch(
-            "CREATE TABLE benchmark_observations (fps_low REAL NOT NULL DEFAULT 0, fps_average REAL NOT NULL DEFAULT 0);
+            "CREATE TABLE monitor_sessions (id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, ended_at TEXT, label TEXT);
+             CREATE TABLE monitor_samples (
+                id INTEGER PRIMARY KEY,
+                session_id INTEGER NOT NULL REFERENCES monitor_sessions(id) ON DELETE CASCADE,
+                captured_at TEXT NOT NULL,
+                gpu_identity TEXT,
+                cpu_total REAL NOT NULL,
+                cpu_max_core REAL NOT NULL,
+                gpu_util REAL,
+                vram_pct REAL,
+                ram_pct REAL NOT NULL,
+                swap_used_mb REAL NOT NULL,
+                disk_busy_pct REAL,
+                disk_mb_s REAL NOT NULL,
+                cpu_temp REAL
+             );
+             CREATE TABLE benchmark_observations (fps_low REAL NOT NULL DEFAULT 0, fps_average REAL NOT NULL DEFAULT 0);
              PRAGMA user_version = 1;",
         ).unwrap();
         drop(connection);
@@ -800,7 +848,7 @@ mod tests {
             [],
             |row| row.get(0),
         ).unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         assert_eq!(max_column, 1);
         drop(storage);
         let _ = std::fs::remove_file(path);

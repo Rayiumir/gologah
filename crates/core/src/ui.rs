@@ -34,12 +34,24 @@ fn paint(code: &str, s: &str) -> String {
     }
 }
 
-pub fn bold(s: &str) -> String { paint("1", s) }
-pub fn dim(s: &str) -> String { paint("2", s) }
-pub fn red(s: &str) -> String { paint("31", s) }
-pub fn green(s: &str) -> String { paint("32", s) }
-pub fn yellow(s: &str) -> String { paint("33", s) }
-pub fn cyan(s: &str) -> String { paint("36", s) }
+pub fn bold(s: &str) -> String {
+    paint("1", s)
+}
+pub fn dim(s: &str) -> String {
+    paint("2", s)
+}
+pub fn red(s: &str) -> String {
+    paint("31", s)
+}
+pub fn green(s: &str) -> String {
+    paint("32", s)
+}
+pub fn yellow(s: &str) -> String {
+    paint("33", s)
+}
+pub fn cyan(s: &str) -> String {
+    paint("36", s)
+}
 
 pub fn heading(s: &str) {
     println!();

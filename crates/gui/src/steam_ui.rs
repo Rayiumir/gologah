@@ -3,8 +3,8 @@
 // for an older number are dropped (latest wins), so typing a new query while
 // a slow one is in flight can't show stale results.
 
-use gologah::games::Evaluation;
-use gologah::steam::{self, SearchHit, SteamGame};
+use gologah_core::games::Evaluation;
+use gologah_core::steam::{self, SearchHit, SteamGame};
 use rune::Waker;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -113,7 +113,7 @@ impl SteamUi {
                         Ok(h) if h.is_empty() => {
                             self.hits.clear();
                             self.phase = Phase::Failed(
-                                gologah::i18n::t(
+                                gologah_core::i18n::t(
                                     "نتیجه‌ای پیدا نشد. نام انگلیسی بازی را امتحان کنید.",
                                     "No results. Try the game's English name.",
                                 )

@@ -4,8 +4,8 @@
 use super::{page, scroller};
 use crate::style::{BODY, H2, Pal, SMALL, SMALL_STRONG, banner, button, card};
 use crate::{State, apply_settings, settings, start_scan, update_ui};
-use gologah::i18n::{ltr, t};
-use gologah::tf;
+use gologah_core::i18n::{ltr, t};
+use gologah_core::tf;
 use rune::{Direction, El, FileDialogOptions, Tx, col, row, text};
 use rune_kit::{Kit, TextField};
 

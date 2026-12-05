@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-const GAMES_JSON: &str = include_str!("../../data/games.json");
+const GAMES_JSON: &str = include_str!("../../../../data/games.json");
 
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct ReqLevel {

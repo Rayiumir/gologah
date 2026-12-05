@@ -1,0 +1,37 @@
+[package]
+name = "gologah"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Desktop app that finds system bottlenecks and compares a PC with game requirements"
+readme = "../../README.md"
+keywords = ["bottleneck", "hardware", "gaming", "steam"]
+categories = ["games"]
+
+[[bin]]
+name = "gologah"
+path = "src/main.rs"
+
+[package.metadata.deb]
+maintainer = "Gologah contributors <rayiumir@users.noreply.github.com>"
+copyright = "2026 Gologah contributors"
+license-file = ["../../LICENSE", "0"]
+extended-description = "Desktop application for identifying hardware bottlenecks and comparing a PC with game requirements."
+depends = "$auto, libfontconfig1, libvulkan1, libwayland-client0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0"
+section = "utils"
+priority = "optional"
+assets = [
+    ["target/release/gologah", "usr/bin/gologah", "755"],
+    ["../../debian/gologah.desktop", "usr/share/applications/gologah.desktop", "644"],
+    ["../../logo/logo.png", "usr/share/pixmaps/gologah.png", "644"],
+    ["../../README.md", "usr/share/doc/gologah/README.md", "644"],
+]
+
+[dependencies]
+gologah-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+rune = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "f364ab2916ff3776c185a5b113d6b3e76de08ec4", default-features = false }

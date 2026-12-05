@@ -2,9 +2,9 @@
 // and the README screenshots. Real runs never use them.
 
 use crate::{GameFilter, HISTORY, State, Tab, recompute};
-use gologah::hw::{CpuInfo, DiskInfo, GpuInfo, SystemInfo};
-use gologah::i18n::{self, Lang};
-use gologah::monitor::Sample;
+use gologah_core::hw::{CpuInfo, DiskInfo, GpuInfo, SystemInfo};
+use gologah_core::i18n::{self, Lang};
+use gologah_core::monitor::Sample;
 
 type Scene = (&'static str, fn(&mut State));
 
@@ -31,10 +31,10 @@ pub const SCENES: &[Scene] = &[
         let path = std::path::PathBuf::from("C:\\Users\\Raymond\\Documents\\gologah-report.html");
         s.notice = Some(crate::Notice {
             ok: true,
-            text: gologah::tf!(
+            text: gologah_core::tf!(
                 "گزارش ذخیره شد: {}",
                 "Report saved: {}",
-                gologah::i18n::ltr(&path.display().to_string())
+                gologah_core::i18n::ltr(&path.display().to_string())
             ),
             open: Some(path),
         });
@@ -64,8 +64,8 @@ fn steam(s: &mut State, english: bool) {
             }
         }}
     });
-    let game = gologah::steam::from_appdetails(1245620, &payload).ok();
-    let hit = |id, name: &str| gologah::steam::SearchHit {
+    let game = gologah_core::steam::from_appdetails(1245620, &payload).ok();
+    let hit = |id, name: &str| gologah_core::steam::SearchHit {
         id,
         name: name.into(),
         tiny_image: String::new(),
@@ -83,13 +83,13 @@ fn steam(s: &mut State, english: bool) {
 // The update dialog over the System page, with a made-up release.
 fn update(s: &mut State, english: bool, downloading: bool) {
     use crate::update_ui::Stage;
-    use gologah::update::{Asset, Release};
+    use gologah_core::update::{Asset, Release};
     fill(s, Tab::System, english);
     let size = 9_420_000;
     let release = Release {
         version: "1.1.0".into(),
         page_url: "https://github.com/Rayiumir/gologah/releases/tag/v1.1.0".into(),
-        notes: gologah::i18n::t(
+        notes: gologah_core::i18n::t(
             "اسکن سخت‌افزار سریع‌تر شد\nجست‌وجوی استیم برای نام‌های دارای نماد درست شد\nنمایش بهتر نمودار پایش زنده",
             "Faster hardware scan\nFixed Steam search for names with symbols\nSmoother live monitor charts",
         )
@@ -141,6 +141,7 @@ fn fill(s: &mut State, tab: Tab, english: bool) {
             matched: Some("rtx 4070".into()),
             integrated: false,
         }],
+        laptop: false,
         disks: vec![
             DiskInfo {
                 mount: "C:\\".into(),
@@ -160,7 +161,7 @@ fn fill(s: &mut State, tab: Tab, english: bool) {
             },
         ],
     });
-    s.db = gologah::games::load(None).unwrap_or_default();
+    s.db = gologah_core::games::load(None).unwrap_or_default();
     s.installed = vec![];
     s.history = (0..HISTORY)
         .map(|i| {
@@ -176,6 +177,9 @@ fn fill(s: &mut State, tab: Tab, english: bool) {
                 disk_busy_pct: Some(4.0),
                 disk_mb_s: 12.5,
                 cpu_temp: Some(78.0),
+                gpu_temp: Some(71.0),
+                gpu_power_w: Some(168.0),
+                gpu_clock_mhz: Some(2610.0),
             }
         })
         .collect();

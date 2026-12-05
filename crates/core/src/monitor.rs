@@ -3,9 +3,11 @@
 
 use crate::analyze::{Component, Severity};
 use crate::i18n::t;
+use crate::telemetry::{self, Telemetry};
 use crate::tf;
 use serde::Serialize;
-use std::time::Instant;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use sysinfo::{Components, Disks, Gpus, System};
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -20,6 +22,11 @@ pub struct Sample {
     pub disk_busy_pct: Option<f32>,
     pub disk_mb_s: f32,
     pub cpu_temp: Option<f32>,
+    // Filled from the native telemetry backends (NVML, DRM, D3DKMT) when a
+    // backend exists for the selected adapter; `None` otherwise.
+    pub gpu_temp: Option<f32>,
+    pub gpu_power_w: Option<f32>,
+    pub gpu_clock_mhz: Option<f32>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -28,6 +35,9 @@ pub struct Diagnosis {
     pub component: Component,
     pub title: String,
     pub advice: String,
+    // 0–100: how far the evidence sits past the decision threshold, so the UI
+    // can rank "99% sure" above "barely over the line".
+    pub confidence: u8,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -48,6 +58,8 @@ pub struct Sampler {
     io: diskio::DiskIo,
     last: Instant,
     selected_gpu: Option<String>,
+    adapters: Vec<telemetry::Adapter>,
+    telemetry: Telemetry,
 }
 
 impl Default for Sampler {
@@ -61,9 +73,15 @@ impl Sampler {
         let mut sys = System::new().expect("system info");
         sys.refresh_cpu_usage();
         sys.refresh_memory();
+        let gpus = Gpus::new_with_refreshed_list().ok();
+        let adapters = gpus
+            .as_ref()
+            .map(telemetry::adapters_from_sysinfo)
+            .unwrap_or_default();
+        let telemetry = Telemetry::detect(&adapters);
         Self {
             sys,
-            gpus: Gpus::new_with_refreshed_list().ok(),
+            gpus,
             disks: Disks::new_with_refreshed_list()
                 .unwrap_or_else(|_| Disks::new().expect("disks")),
             comps: Components::new_with_refreshed_list()
@@ -71,6 +89,8 @@ impl Sampler {
             io: diskio::DiskIo::new(),
             last: Instant::now(),
             selected_gpu: None,
+            adapters,
+            telemetry,
         }
     }
 
@@ -97,13 +117,26 @@ impl Sampler {
             .fold(0.0, f32::max);
 
         let selected_gpu = self.selected_gpu.as_deref();
+
+        // Native telemetry (NVML / DRM / D3DKMT) takes precedence over
+        // sysinfo's coarse readings, per adapter.
+        let mut native: HashMap<String, telemetry::GpuReading> = HashMap::new();
+        for a in &self.adapters {
+            if let Some(reading) = self.telemetry.read(&a.identity) {
+                native.insert(a.identity.clone(), reading);
+            }
+        }
+
         let gpu_reading = self.gpus.as_ref().and_then(|gpus| {
-            let readings = gpus
+            let mut readings = gpus
                 .iter()
                 .filter_map(|gpu| {
                     let model = gpu.model().unwrap_or_default();
-                    let identity =
-                        crate::hw::gpu_identity(gpu.pci(), gpu.vendor().unwrap_or_default(), model);
+                    let identity = crate::telemetry::sysinfo_identity(
+                        gpu.pci(),
+                        gpu.vendor().unwrap_or_default(),
+                        model,
+                    );
                     let model = model.to_lowercase();
                     let virtual_adapter = [
                         "llvmpipe",
@@ -129,12 +162,50 @@ impl Sampler {
                     };
                     Some((identity, usage, memory))
                 })
-                .collect();
+                .collect::<Vec<_>>();
+            // Merge native readings in: they override sysinfo where present
+            // and add adapters sysinfo cannot measure at all.
+            for (identity, reading) in &native {
+                let Some(usage) = reading.usage else { continue };
+                let memory = reading.vram_pct().or_else(|| {
+                    readings
+                        .iter()
+                        .find(|(id, _, _)| id == identity)
+                        .and_then(|(_, _, m)| *m)
+                });
+                match readings.iter_mut().find(|(id, _, _)| id == identity) {
+                    Some(entry) => {
+                        entry.1 = usage;
+                        if memory.is_some() {
+                            entry.2 = memory;
+                        }
+                    }
+                    None => readings.push((identity.clone(), usage, memory)),
+                }
+            }
             select_gpu_reading(readings, selected_gpu)
         });
-        let (gpu_identity, gpu_util, vram_pct) = gpu_reading
+        let (gpu_identity, mut gpu_util, mut vram_pct) = gpu_reading
             .map(|(identity, usage, memory)| (Some(identity), Some(usage), memory))
             .unwrap_or((None, None, None));
+
+        // Attach the native-only metrics (temperature, power, clock) of the
+        // adapter this sample was taken from.
+        let (gpu_temp, gpu_power_w, gpu_clock_mhz) = gpu_identity
+            .as_ref()
+            .and_then(|id| native.get(id))
+            .map(|n: &telemetry::GpuReading| (n.temp_c, n.power_w, n.clock_mhz))
+            .unwrap_or((None, None, None));
+        if let Some(id) = &gpu_identity
+            && let Some(n) = native.get(id)
+        {
+            if n.usage.is_some() {
+                gpu_util = n.usage;
+            }
+            if n.vram_pct().is_some() {
+                vram_pct = n.vram_pct();
+            }
+        }
 
         let bytes: u64 = self
             .disks
@@ -168,6 +239,9 @@ impl Sampler {
             disk_busy_pct: self.io.busy_pct(),
             disk_mb_s: bytes as f32 / 1_048_576.0 / dt,
             cpu_temp,
+            gpu_temp,
+            gpu_power_w,
+            gpu_clock_mhz,
         }
     }
 }
@@ -228,6 +302,9 @@ fn aggregate(
         disk_busy_pct: col!(opt disk_busy_pct),
         disk_mb_s: col!(disk_mb_s).unwrap_or(0.0),
         cpu_temp: col!(opt cpu_temp),
+        gpu_temp: col!(opt gpu_temp),
+        gpu_power_w: col!(opt gpu_power_w),
+        gpu_clock_mhz: col!(opt gpu_clock_mhz),
     }
 }
 
@@ -251,11 +328,12 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
     use Component::*;
     use Severity::*;
     let mut out = Vec::new();
-    let d = |severity, component, title: String, advice: &str| Diagnosis {
+    let d = |severity, component, title: String, advice: &str, confidence: u8| Diagnosis {
         severity,
         component,
         title,
         advice: advice.into(),
+        confidence,
     };
 
     let gpu_busy = avg.gpu_util.is_some_and(|g| g >= 90.0);
@@ -265,7 +343,8 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
         out.push(d(Warn, Gpu,
             tf!("گلوگاه: کارت گرافیک (میانگین مصرف {:.0}٪). GPU با تمام توان کار می‌کند.", "Bottleneck: GPU (average {:.0}% busy). The GPU is fully loaded.", avg.gpu_util.unwrap()),
             t("این حالت طبیعی و مطلوب در بازی است. برای FPS بیشتر: رزولوشن/سایه/Anti-aliasing را کم کنید یا DLSS/FSR را روشن کنید.",
-              "This is normal and desirable in games. For more FPS lower resolution/shadows/AA or enable DLSS/FSR.")));
+              "This is normal and desirable in games. For more FPS lower resolution/shadows/AA or enable DLSS/FSR."),
+            confidence(avg.gpu_util.unwrap(), 90.0)));
     }
     if gpu_idle && (avg.cpu_total >= 85.0 || avg.cpu_max_core >= 92.0) {
         let single = avg.cpu_total < 70.0;
@@ -283,9 +362,15 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
                 avg.cpu_total
             )
         };
+        let conf = if avg.cpu_total >= 85.0 {
+            confidence(avg.cpu_total, 85.0)
+        } else {
+            confidence(avg.cpu_max_core, 92.0)
+        };
         out.push(d(Critical, Cpu, title,
             t("تنظیمات وابسته به CPU (فاصله دید، تراکم جمعیت، فیزیک) را کم کنید، برنامه‌های پس‌زمینه را ببندید؛ ارتقای CPU بیشترین اثر را دارد.",
-              "Lower CPU-bound settings (view distance, crowd density, physics), close background apps; a CPU upgrade helps most.")));
+              "Lower CPU-bound settings (view distance, crowd density, physics), close background apps; a CPU upgrade helps most."),
+            conf));
     }
     if avg.gpu_util.is_none() {
         out.push(d(
@@ -300,6 +385,7 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
                 "درایور رسمی NVIDIA/AMD را نصب کنید.",
                 "Install the official NVIDIA/AMD driver.",
             ),
+            0,
         ));
     }
     if let Some(v) = p95.vram_pct.filter(|v| *v >= 95.0) {
@@ -315,9 +401,16 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
                 "کیفیت Textures را کم کنید؛ پر شدن VRAM باعث استاتر شدید می‌شود.",
                 "Lower Texture quality; full VRAM causes heavy stutter.",
             ),
+            confidence(v, 95.0),
         ));
     }
     if p95.ram_pct >= 90.0 || swap_growth_mb > 256.0 {
+        let conf = if p95.ram_pct >= 90.0 {
+            confidence(p95.ram_pct, 90.0)
+        } else {
+            // Swap growth triggered it while RAM stayed below the line.
+            70
+        };
         out.push(d(
             Critical,
             Ram,
@@ -331,6 +424,7 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
                 "برنامه‌های دیگر را ببندید یا رم را ارتقا دهید.",
                 "Close other programs or add more RAM.",
             ),
+            conf,
         ));
     } else if p95.ram_pct >= 80.0 {
         out.push(d(
@@ -345,6 +439,7 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
                 "مرورگر و برنامه‌های اضافه را هنگام بازی ببندید.",
                 "Close the browser and extra apps while gaming.",
             ),
+            confidence(p95.ram_pct, 80.0),
         ));
     }
     if let Some(b) = p95.disk_busy_pct.filter(|b| *b >= 90.0) {
@@ -357,6 +452,7 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
                 b
             ),
             t("بازی را روی SSD نصب کنید.", "Install the game on an SSD."),
+            confidence(b, 90.0),
         ));
     }
     if let Some(tmp) = p95.cpu_temp.filter(|t| *t >= 95.0) {
@@ -372,16 +468,70 @@ pub fn diagnose(avg: &Sample, p95: &Sample, swap_growth_mb: f32) -> Vec<Diagnosi
                 "خمیر سیلیکون و فن‌ها را بررسی کنید.",
                 "Check thermal paste and cooling.",
             ),
+            confidence(tmp, 95.0),
+        ));
+    }
+    // GPU thermal limits, only readable through the native backends.
+    if let Some(tmp) = p95.gpu_temp.filter(|t| *t >= 90.0) {
+        out.push(d(
+            Critical,
+            Gpu,
+            tf!(
+                "دمای کارت گرافیک {:.0}°C است؛ احتمال کاهش فریم با Thermal Throttling.",
+                "GPU temperature is {:.0}°C; thermal throttling and frame drops are likely.",
+                tmp
+            ),
+            t(
+                "جریان هوای کیس، منحنی فن و خمیر سیلیکون کارت را بررسی کنید.",
+                "Check case airflow, the fan curve, and the card's thermal paste.",
+            ),
+            confidence(tmp, 90.0),
+        ));
+    } else if let Some(tmp) = p95.gpu_temp.filter(|t| *t >= 83.0) {
+        out.push(d(
+            Warn,
+            Gpu,
+            tf!(
+                "دمای کارت گرافیک در اوج {:.0}°C است.",
+                "GPU temperature peaks at {:.0}°C.",
+                tmp
+            ),
+            t(
+                "در دماهای بالاتر، کارت فرکانس خود را کم می‌کند؛ تهویه‌ی کیس را بهتر کنید.",
+                "Hot cards clock down; improve case airflow before it costs FPS.",
+            ),
+            confidence(tmp, 83.0),
         ));
     }
     if out.iter().all(|x| x.severity <= Info) {
         out.push(d(Ok, Balance,
-            t("هیچ منبعی اشباع نشد. اگر در حین بازی اجرا شده، احتمالاً FPS قفل (V-Sync/FPS cap) است یا بازی سبک است.",
+            t("هیچ منبعی ا��باع نشد. اگر در حین بازی اجرا شده، احتمالاً FPS قفل (V-Sync/FPS cap) است یا بازی سبک است.",
               "No resource saturated. If a game was running, FPS is probably capped (V-Sync/limit) or the game is light.").into(),
-            t("برای تشخیص دقیق، پایش را حین یک صحنه سنگین بازی اجرا کنید.", "Run the monitor during a heavy in-game scene for a precise diagnosis.")));
+            t("برای تشخیص دقیق، پایش را حین یک صحنه سنگین بازی اجرا کنید.", "Run the monitor during a heavy in-game scene for a precise diagnosis."),
+            0));
     }
     out.sort_by_key(|x| std::cmp::Reverse(x.severity));
     out
+}
+
+// Map how far evidence sits past its threshold to a 0–100 confidence: just
+// over the line is ~50, well past it approaches 95.
+fn confidence(value: f32, at: f32) -> u8 {
+    (50.0 + (value - at) / 20.0 * 45.0).clamp(50.0, 95.0) as u8
+}
+
+// Run the sampler for `duration`, returning the summary. Used by the CLI;
+// the GUI drives `Sampler` directly from its own thread instead.
+pub fn run(duration: Duration, interval: Duration) -> Summary {
+    let mut sampler = Sampler::new();
+    sampler.sample(); // baseline for CPU deltas
+    let deadline = Instant::now() + duration;
+    let mut samples = Vec::new();
+    while Instant::now() < deadline {
+        std::thread::sleep(interval.max(Duration::from_millis(200)));
+        samples.push(sampler.sample());
+    }
+    summarize(&samples)
 }
 
 // Disk "busy" percentage. Only Linux exposes this cheaply (/proc/diskstats).

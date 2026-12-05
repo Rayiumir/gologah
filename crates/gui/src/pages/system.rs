@@ -5,11 +5,11 @@ use crate::style::{
     BODY, BODY_STRONG, H2, NUMBER, Pal, SMALL, button, card, label_value, meter, pill,
 };
 use crate::{Notice, State};
-use gologah::analyze::{Analysis, Severity};
-use gologah::hw::SystemInfo;
-use gologah::hw::gib;
-use gologah::i18n::{ltr, t};
-use gologah::tf;
+use gologah_core::analyze::{Analysis, Severity};
+use gologah_core::hw::SystemInfo;
+use gologah_core::hw::gib;
+use gologah_core::i18n::{ltr, t};
+use gologah_core::tf;
 use rune::{Direction, El, FileDialogOptions, Tx, col, el, row, text};
 
 pub fn view(s: &State, sys: &SystemInfo, a: &Analysis, p: &Pal) -> El {

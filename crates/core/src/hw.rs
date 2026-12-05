@@ -45,6 +45,9 @@ pub struct SystemInfo {
     pub swap_bytes: u64,
     pub gpus: Vec<GpuInfo>,
     pub disks: Vec<DiskInfo>,
+    // Battery-powered machine (laptop/handheld): derived from the DMI chassis
+    // type on Linux and from battery presence on Windows; `false` when unknown.
+    pub laptop: bool,
 }
 
 // Bytes → GiB.
@@ -104,7 +107,51 @@ pub fn detect(ov: &Overrides) -> SystemInfo {
         swap_bytes: sys.total_swap(),
         gpus: detect_gpus(ov),
         disks: detect_disks(),
+        laptop: is_portable(),
     }
+}
+
+// Best-effort portable-machine detection, one implementation per platform.
+// Linux: DMI chassis type (8 portable, 9 laptop, 10 notebook, 11 hand-held,
+// 14 sub-notebook, 30 tablet, 31 convertible, 32 detachable).
+// Windows: a battery that is neither absent (128) nor unknown (255).
+#[cfg(target_os = "linux")]
+fn is_portable() -> bool {
+    std::fs::read_to_string("/sys/class/dmi/id/chassis_type")
+        .ok()
+        .and_then(|t| t.trim().parse::<u8>().ok())
+        .is_some_and(|t| [8u8, 9, 10, 11, 14, 30, 31, 32].contains(&t))
+}
+
+#[cfg(windows)]
+fn is_portable() -> bool {
+    #[repr(C)]
+    struct PowerStatus {
+        ac_line: u8,
+        battery_flag: u8,
+        battery_life_percent: u8,
+        _reserved: u8,
+        battery_life_time: u32,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetSystemPowerStatus(status: *mut PowerStatus) -> i32;
+    }
+    // SAFETY: a single out-struct call with no shared state.
+    let mut status = PowerStatus {
+        ac_line: 0,
+        battery_flag: 0,
+        battery_life_percent: 0,
+        _reserved: 0,
+        battery_life_time: 0,
+    };
+    (unsafe { GetSystemPowerStatus(&mut status) } != 0)
+        && ![128u8, 255].contains(&status.battery_flag)
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn is_portable() -> bool {
+    false
 }
 
 fn detect_cpu(sys: &System, ov: &Overrides) -> CpuInfo {

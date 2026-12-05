@@ -4,9 +4,9 @@ use super::system::finding;
 use super::{page, scroller};
 use crate::style::{BODY_STRONG, H2, NUMBER, Pal, SMALL, button, card, sparkline};
 use crate::{DIAG_WINDOW, State, empty_note};
-use gologah::i18n::t;
-use gologah::monitor::Sample;
-use gologah::tf;
+use gologah_core::i18n::t;
+use gologah_core::monitor::Sample;
+use gologah_core::tf;
 use rune::{El, FileDialogOptions, col, el, row, text};
 
 pub fn view(s: &State, p: &Pal) -> El {

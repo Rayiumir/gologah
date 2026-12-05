@@ -56,8 +56,8 @@ fn default_monitor_retention_days() -> u16 {
 }
 
 impl Settings {
-    pub fn overrides(&self) -> gologah::hw::Overrides {
-        gologah::hw::Overrides {
+    pub fn overrides(&self) -> gologah_core::hw::Overrides {
+        gologah_core::hw::Overrides {
             cpu: self.cpu.clone(),
             gpu: self.gpu.clone(),
         }
