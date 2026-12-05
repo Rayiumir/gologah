@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 const STORE: &str = "https://store.steampowered.com";
+// Two retries after the first attempt, with 0.4 s / 0.8 s backoff.
+const ATTEMPTS: u32 = 3;
+const BACKOFF: Duration = Duration::from_millis(400);
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct SearchHit {
@@ -48,6 +51,35 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
+// One GET with rate limiting and retries; `offline` is the user-facing error
+// for transport failures.
+fn get_json<T: serde::de::DeserializeOwned>(
+    path: &str,
+    query: &[(&str, &str)],
+    offline: &'static str,
+) -> Result<T> {
+    crate::net::throttle();
+    let url = format!("{STORE}{path}");
+    let mut response = crate::net::retry(
+        ATTEMPTS,
+        BACKOFF,
+        |_| {
+            let mut request = agent().get(&url);
+            for (k, v) in query {
+                request = request.query(k, v);
+            }
+            request.call()
+        },
+        crate::net::is_retryable_ureq,
+        std::thread::sleep,
+    )
+    .map_err(|error| anyhow!("{offline}: {error}").context(offline))?;
+    response
+        .body_mut()
+        .read_json()
+        .context("unexpected Steam response")
+}
+
 // Search the store. English names keep requirement text parseable.
 pub fn search(term: &str) -> Result<Vec<SearchHit>> {
     #[derive(Deserialize)]
@@ -55,36 +87,27 @@ pub fn search(term: &str) -> Result<Vec<SearchHit>> {
         #[serde(default)]
         items: Vec<SearchHit>,
     }
-    let resp: Resp = agent()
-        .get(format!("{STORE}/api/storesearch/"))
-        .query("term", term)
-        .query("l", "english")
-        .query("cc", "us")
-        .call()
-        .context(crate::i18n::t(
+    let resp: Resp = get_json(
+        "/api/storesearch/",
+        &[("term", term), ("l", "english"), ("cc", "us")],
+        crate::i18n::t(
             "اتصال به استیم برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)",
             "Could not reach Steam (check your connection or proxy)",
-        ))?
-        .body_mut()
-        .read_json()
-        .context("unexpected Steam search response")?;
+        ),
+    )?;
     Ok(resp.items)
 }
 
 // Fetch one app's details and parse its PC requirements.
 pub fn details(appid: u32) -> Result<SteamGame> {
-    let v: serde_json::Value = agent()
-        .get(format!("{STORE}/api/appdetails"))
-        .query("appids", appid.to_string())
-        .query("l", "english")
-        .call()
-        .context(crate::i18n::t(
+    let v: serde_json::Value = get_json(
+        "/api/appdetails",
+        &[("appids", &appid.to_string()), ("l", "english")],
+        crate::i18n::t(
             "اتصال به استیم برقرار نشد (اینترنت یا فیلترشکن را بررسی کنید)",
             "Could not reach Steam (check your connection or proxy)",
-        ))?
-        .body_mut()
-        .read_json()
-        .context("unexpected Steam details response")?;
+        ),
+    )?;
     from_appdetails(appid, &v)
 }
 

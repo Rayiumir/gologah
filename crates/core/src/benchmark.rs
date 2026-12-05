@@ -185,56 +185,127 @@ pub fn estimate(
     observations: &[BenchmarkObservation],
     query: &FpsQuery<'_>,
 ) -> Option<FpsEstimate> {
+    estimate_inner(observations, query, false)
+}
+
+// A nearby-hardware estimate: observations within ±35% component score of the
+// queried parts are combined with similarity weights and adjusted for
+// resolution and quality preset. Confidence is lower than an exact match and
+// the reasons spell out the approximation.
+pub fn estimate_similar(
+    observations: &[BenchmarkObservation],
+    query: &FpsQuery<'_>,
+) -> Option<FpsEstimate> {
+    estimate_inner(observations, query, true)
+}
+
+// Best of both: exact matches win; similar hardware fills the gaps.
+pub fn best_estimate(
+    observations: &[BenchmarkObservation],
+    query: &FpsQuery<'_>,
+) -> Option<FpsEstimate> {
+    estimate(observations, query).or_else(|| estimate_similar(observations, query))
+}
+
+fn estimate_inner(
+    observations: &[BenchmarkObservation],
+    query: &FpsQuery<'_>,
+    fuzzy: bool,
+) -> Option<FpsEstimate> {
     let cpu = canonical_model(query.cpu_model, true);
     let gpu = canonical_model(query.gpu_model, false);
     let game_id = crate::games::norm(query.game_id);
-    let mut matched: Vec<&BenchmarkObservation> = observations
+    let db = crate::db::db();
+    let query_cpu_score = db.cpu_score(&cpu).unwrap_or(0) as f32;
+    let query_gpu_score = db.gpu_score(&gpu).unwrap_or(0) as f32;
+    let query_pixels = query.resolution_width as f32 * query.resolution_height as f32;
+
+    let mut weighted: Vec<(&BenchmarkObservation, f32)> = observations
         .iter()
         .filter(|item| crate::games::norm(&item.game_id) == game_id)
-        .filter(|item| canonical_model(&item.cpu_model, true) == cpu)
-        .filter(|item| canonical_model(&item.gpu_model, false) == gpu)
-        .filter(|item| {
-            item.resolution_width == query.resolution_width
-                && item.resolution_height == query.resolution_height
+        .filter_map(|item| {
+            if !fuzzy {
+                let exact = canonical_model(&item.cpu_model, true) == cpu
+                    && canonical_model(&item.gpu_model, false) == gpu
+                    && item.resolution_width == query.resolution_width
+                    && item.resolution_height == query.resolution_height
+                    && item.preset.eq_ignore_ascii_case(query.preset)
+                    && item.upscaler.eq_ignore_ascii_case(query.upscaler)
+                    && item.upscaler_mode.eq_ignore_ascii_case(query.upscaler_mode);
+                return exact.then_some((item, 1.0));
+            }
+            // Same game only; then similarity in score space.
+            let item_cpu = canonical_model(&item.cpu_model, true);
+            let item_gpu = canonical_model(&item.gpu_model, false);
+            let cpu_score = db.cpu_score(&item_cpu).unwrap_or(0) as f32;
+            let gpu_score = db.gpu_score(&item_gpu).unwrap_or(0) as f32;
+            if query_cpu_score <= 0.0
+                || query_gpu_score <= 0.0
+                || cpu_score <= 0.0
+                || gpu_score <= 0.0
+            {
+                return None; // nothing to compare against
+            }
+            let cpu_ratio = query_cpu_score / cpu_score;
+            let gpu_ratio = query_gpu_score / gpu_score;
+            if !((0.65..=1.35).contains(&cpu_ratio) && (0.65..=1.35).contains(&gpu_ratio)) {
+                return None;
+            }
+            // Weight from closeness: 1.0 at an exact match, decaying outward.
+            let closeness =
+                (cpu_ratio.max(1.0 / cpu_ratio) - 1.0) + (gpu_ratio.max(1.0 / gpu_ratio) - 1.0);
+            let weight = (-closeness / 0.35).exp();
+            // Quality-preset affinity; the resolution adjustment is applied
+            // once on the final numbers below.
+            let preset_w = preset_affinity(&item.preset, query.preset);
+            let upscale_w = if item.upscaler.eq_ignore_ascii_case(query.upscaler)
+                && item.upscaler_mode.eq_ignore_ascii_case(query.upscaler_mode)
+            {
+                1.0
+            } else {
+                0.85
+            };
+            Some((item, weight * preset_w * upscale_w))
         })
-        .filter(|item| item.preset.eq_ignore_ascii_case(query.preset))
-        .filter(|item| item.upscaler.eq_ignore_ascii_case(query.upscaler))
-        .filter(|item| item.upscaler_mode.eq_ignore_ascii_case(query.upscaler_mode))
+        .filter(|(_, w)| *w > 0.05)
         .collect();
-    if matched.is_empty() {
+    if weighted.is_empty() {
         return None;
     }
-    matched.sort_by_key(|item| {
-        time::OffsetDateTime::parse(
-            &item.captured_at,
-            &time::format_description::well_known::Rfc3339,
-        )
-        .map(|date| date.unix_timestamp_nanos())
-        .unwrap_or_default()
-    });
-    let mut averages: Vec<f32> = matched.iter().map(|item| item.fps_average).collect();
-    let mut lows: Vec<f32> = matched.iter().map(|item| item.fps_low).collect();
-    let mut highs: Vec<f32> = matched.iter().map(|item| item.fps_max).collect();
-    averages.sort_by(f32::total_cmp);
-    lows.sort_by(f32::total_cmp);
-    highs.sort_by(f32::total_cmp);
-    let oldest = matched.first()?.captured_at.clone();
-    let newest = matched.last()?.captured_at.clone();
-    let source_names: BTreeSet<String> = matched
+    weighted.sort_by(|a, b| a.0.captured_at.cmp(&b.0.captured_at));
+
+    let weighted_median = |mut values: Vec<(f32, f32)>| -> f32 {
+        values.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let total: f32 = values.iter().map(|(_, w)| *w).sum();
+        let mut acc = 0.0;
+        for (value, w) in &values {
+            acc += w;
+            if acc >= total / 2.0 {
+                return *value;
+            }
+        }
+        values.last().map(|(v, _)| *v).unwrap_or(0.0)
+    };
+
+    let oldest = weighted.first()?.0.captured_at.clone();
+    let newest = weighted.last()?.0.captured_at.clone();
+    let source_names: BTreeSet<String> = weighted
         .iter()
-        .map(|item| item.source_name.clone())
+        .map(|(item, _)| item.source_name.clone())
         .collect();
-    let source_urls = matched
+    let source_urls = weighted
         .iter()
-        .filter(|item| item.source_url.is_some())
+        .filter(|(item, _)| item.source_url.is_some())
         .count();
+    let total = weighted.len();
     let newest_date =
         time::OffsetDateTime::parse(&newest, &time::format_description::well_known::Rfc3339)
             .ok()?;
     let age_days = (time::OffsetDateTime::now_utc() - newest_date)
         .whole_days()
         .max(0);
-    let sample_score = (matched.len().min(8) * 8) as u8;
+
+    let sample_score = (total.min(8) * 8) as u8;
     let freshness_score = if age_days <= 90 {
         20
     } else if age_days <= 365 {
@@ -242,7 +313,7 @@ pub fn estimate(
     } else {
         0
     };
-    let provenance_score = if source_urls == matched.len() {
+    let provenance_score = if source_urls == total {
         15
     } else if source_urls > 0 {
         8
@@ -256,31 +327,78 @@ pub fn estimate(
     } else {
         3
     };
-    let confidence =
-        (15 + sample_score + freshness_score + provenance_score + source_score).min(95);
-    let mut reasons = vec!["Exact game, CPU, GPU, resolution, quality, and upscaler match".into()];
+    let similarity_penalty = if fuzzy { 25 } else { 0 };
+    let confidence = (15 + sample_score + freshness_score + provenance_score + source_score)
+        .saturating_sub(similarity_penalty)
+        .min(95);
+
+    let mut reasons = if fuzzy {
+        vec!["Nearby hardware within ±35% of this CPU/GPU score".into()]
+    } else {
+        vec!["Exact game, CPU, GPU, resolution, quality, and upscaler match".into()]
+    };
     reasons.push(format!(
         "{} matching observation(s) from {} source(s)",
-        matched.len(),
+        total,
         source_names.len()
     ));
-    if source_urls < matched.len() {
+    if source_urls < total {
         reasons.push("Some observations have no source URL".into());
     }
     if age_days > 365 {
         reasons.push("The newest observation is over a year old".into());
     }
+
+    // Resolution adjustment applied to the final numbers: observations taken
+    // at other pixel counts are rescaled before aggregation.
+    let scaled = |values: Vec<(f32, f32)>| -> Vec<(f32, f32)> {
+        weighted
+            .iter()
+            .zip(values)
+            .map(|((item, w), (v, _))| {
+                let pixels = item.resolution_width as f32 * item.resolution_height as f32;
+                // GPU-bound scaling: sub-linear (render scale ≈ pixels^0.75).
+                let factor = ((pixels / query_pixels).powf(0.75)).clamp(0.4, 2.5);
+                (v * factor, *w)
+            })
+            .collect()
+    };
+    let lows = scaled(weighted.iter().map(|(i, w)| (i.fps_low, *w)).collect());
+    let averages = scaled(weighted.iter().map(|(i, w)| (i.fps_average, *w)).collect());
+    let highs = scaled(weighted.iter().map(|(i, w)| (i.fps_max, *w)).collect());
+
     Some(FpsEstimate {
-        low: percentile_mid(&lows),
-        typical: percentile_mid(&averages),
-        high: percentile_mid(&highs),
-        sample_count: matched.len(),
+        low: weighted_median(lows),
+        typical: weighted_median(averages),
+        high: weighted_median(highs),
+        sample_count: total,
         confidence,
         sources: source_names.into_iter().collect(),
         captured_from: oldest,
         captured_to: newest,
         confidence_reasons: reasons,
     })
+}
+
+// How well an observation's quality preset matches the queried one, as a
+// multiplier: same preset 1.0, one step apart 0.9, two steps 0.75.
+fn preset_affinity(observed: &str, queried: &str) -> f32 {
+    const STEPS: [&str; 6] = ["low", "medium", "high", "very high", "ultra", "max"];
+    let step = |name: &str| -> Option<usize> {
+        let name = name.to_lowercase();
+        STEPS
+            .iter()
+            .position(|s| name.contains(s))
+            .or_else(|| name.contains("medium").then_some(1))
+    };
+    match (step(observed), step(queried)) {
+        (Some(a), Some(b)) => match a.abs_diff(b) {
+            0 => 1.0,
+            1 => 0.9,
+            _ => 0.75,
+        },
+        _ => 0.9, // unknown presets: mild penalty
+    }
 }
 
 fn canonical_model(model: &str, cpu: bool) -> String {
@@ -295,18 +413,9 @@ fn canonical_model(model: &str, cpu: bool) -> String {
     })
 }
 
-fn percentile_mid(values: &[f32]) -> f32 {
-    if values.len().is_multiple_of(2) {
-        let upper = values.len() / 2;
-        (values[upper - 1] + values[upper]) / 2.0
-    } else {
-        values[values.len() / 2]
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{BenchmarkBundle, BenchmarkObservation, FpsQuery, estimate};
+    use super::{BenchmarkBundle, BenchmarkObservation, FpsQuery, estimate, estimate_similar};
 
     pub(crate) fn observation() -> BenchmarkObservation {
         BenchmarkObservation {
@@ -366,5 +475,54 @@ pub(crate) mod tests {
             ..query
         };
         assert!(estimate(&data, &wrong_resolution).is_none());
+    }
+
+    #[test]
+    fn similar_hardware_fills_the_gaps_with_lower_confidence() {
+        // The recorded GPU is ~8% slower than the query, CPU ~10%.
+        let mut similar = observation();
+        similar.cpu_model = "i3-12100f".into();
+        similar.gpu_model = "rx 6600".into();
+        let query = FpsQuery {
+            game_id: "Cyberpunk 2077",
+            cpu_model: "i5-12400f",
+            gpu_model: "rtx 3060",
+            resolution_width: 1920,
+            resolution_height: 1080,
+            preset: "High",
+            upscaler: "DLSS",
+            upscaler_mode: "Quality",
+        };
+        // Exact matching finds nothing; the similarity path does.
+        assert!(estimate(&[similar.clone()], &query).is_none());
+        let fuzzy = estimate_similar(&[similar], &query).unwrap();
+        assert_eq!(fuzzy.sample_count, 1);
+        assert!(fuzzy.confidence < 80, "{}", fuzzy.confidence);
+        assert!(
+            fuzzy
+                .confidence_reasons
+                .iter()
+                .any(|r| r.contains("Nearby"))
+        );
+        // Numbers stay plausible and ordered.
+        assert!(fuzzy.low <= fuzzy.typical && fuzzy.typical <= fuzzy.high);
+        assert!(fuzzy.typical > 20.0, "{}", fuzzy.typical);
+    }
+
+    #[test]
+    fn distant_hardware_is_not_used_for_estimates() {
+        let mut distant = observation();
+        distant.gpu_model = "rtx 2060".into(); // far below the query GPU
+        let query = FpsQuery {
+            game_id: "Cyberpunk 2077",
+            cpu_model: "i5-12400f",
+            gpu_model: "rtx 4090",
+            resolution_width: 1920,
+            resolution_height: 1080,
+            preset: "High",
+            upscaler: "DLSS",
+            upscaler_mode: "Quality",
+        };
+        assert!(estimate_similar(&[distant], &query).is_none());
     }
 }

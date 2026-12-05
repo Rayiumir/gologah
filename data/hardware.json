@@ -1,5 +1,6 @@
 {
   "_comment": "Relative performance indices. GPU ≈ 3DMark Time Spy graphics score; CPU = relative gaming index (Core i7-8700 = 100). Approximate values, meant for tiering, not benchmarking.",
+  "schema_version": 2,
   "cpus": {
     "core 2 quad q6600": 25,
     "core i5 750": 30,

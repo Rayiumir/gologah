@@ -8,6 +8,8 @@ const HARDWARE_JSON: &str = include_str!("../../../data/hardware.json");
 
 #[derive(Deserialize)]
 struct RawDb {
+    #[serde(default)]
+    schema_version: u32,
     cpus: BTreeMap<String, u32>,
     gpus: BTreeMap<String, u32>,
 }
@@ -40,6 +42,11 @@ pub fn db() -> &'static HardwareDb {
     DB.get_or_init(|| {
         let raw: RawDb =
             serde_json::from_str(HARDWARE_JSON).expect("embedded hardware.json is valid");
+        assert!(
+            raw.schema_version <= crate::datalint::HARDWARE_SCHEMA_VERSION,
+            "hardware.json schema {} is newer than this build supports",
+            raw.schema_version
+        );
         let build = |m: BTreeMap<String, u32>| {
             m.into_iter()
                 .map(|(key, score)| Entry {
@@ -171,6 +178,43 @@ pub fn estimate_cpu(name: &str) -> Option<u32> {
             };
             return Some((base * tier) as u32);
         }
+        // Apple Silicon: "m" "3" ["pro"|"max"|"ultra"]
+        if w[0] == "m"
+            && ["1", "2", "3", "4"].contains(&w[1].as_str())
+            && toks
+                .iter()
+                .any(|t| ["pro", "max", "ultra"].contains(&t.as_str()))
+        {
+            let generation: u32 = w[1].parse().ok()?;
+            let base = match generation {
+                1 => 60.0,
+                2 => 72.0,
+                3 => 82.0,
+                _ => 92.0,
+            };
+            let variant = if toks.contains(&"ultra".to_string()) {
+                2.4
+            } else if toks.contains(&"max".to_string()) {
+                1.7
+            } else {
+                1.35
+            };
+            return Some((base * variant) as u32);
+        }
+        // Intel Core Ultra (Meteor Lake / Arrow Lake): "ultra" "5" "225"
+        if w[0] == "ultra"
+            && ["3", "5", "7", "9"].contains(&w[1].as_str())
+            && w[2].len() == 3
+            && w[2].chars().all(|c| c.is_ascii_digit())
+        {
+            let base = match w[1].as_str() {
+                "3" => 105.0,
+                "5" => 125.0,
+                "7" => 145.0,
+                _ => 160.0,
+            };
+            return Some(base as u32);
+        }
         // AMD: "ryzen" "5" "3600"
         if w[0] == "ryzen" && ["3", "5", "7", "9"].contains(&w[1].as_str()) && w[2].len() == 4 {
             let generation: u32 = w[2][..1].parse().ok()?;
@@ -198,6 +242,16 @@ pub fn estimate_cpu(name: &str) -> Option<u32> {
 }
 
 impl HardwareDb {
+    // All CPU keys with their scores, for the data linter.
+    pub fn cpu_keys(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.cpus.iter().map(|e| (e.key.as_str(), e.score))
+    }
+
+    // All GPU keys with their scores, for the data linter.
+    pub fn gpu_keys(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.gpus.iter().map(|e| (e.key.as_str(), e.score))
+    }
+
     // All CPUs named in a free-text requirement line.
     pub fn scan_cpus(&self, text: &str) -> Vec<Matched> {
         scan(&self.cpus, text)
@@ -306,5 +360,19 @@ mod tests {
         assert!((60..80).contains(&b), "{b}");
         assert!(estimate_cpu("Intel Core i7-12700K").unwrap() > 130);
         assert!(estimate_cpu("Pentium G4560").is_none());
+    }
+
+    #[test]
+    fn estimates_core_ultra_and_apple_silicon() {
+        // Arrow Lake desktop tiers sit between 12th-gen and current Ryzen.
+        let u5 = estimate_cpu("Intel Core Ultra 5 225").unwrap();
+        let u9 = estimate_cpu("Intel Core Ultra 9 285K").unwrap();
+        assert!((115..=135).contains(&u5), "{u5}");
+        assert!(u9 > u5, "{u9} vs {u5}");
+        // Apple Silicon scales with generation and variant.
+        let m1 = estimate_cpu("Apple M1 Pro").unwrap();
+        let m4_max = estimate_cpu("Apple M4 Max").unwrap();
+        assert!(m4_max > m1, "{m4_max} vs {m1}");
+        assert!(estimate_cpu("Apple M3").is_none()); // base M-chips stay estimated by clock
     }
 }

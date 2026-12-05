@@ -48,6 +48,8 @@ pub struct SystemInfo {
     // Battery-powered machine (laptop/handheld): derived from the DMI chassis
     // type on Linux and from battery presence on Windows; `false` when unknown.
     pub laptop: bool,
+    // Native resolution of the primary display, when detectable.
+    pub display: Option<(u32, u32)>,
 }
 
 // Bytes → GiB.
@@ -108,7 +110,67 @@ pub fn detect(ov: &Overrides) -> SystemInfo {
         gpus: detect_gpus(ov),
         disks: detect_disks(),
         laptop: is_portable(),
+        display: display_resolution(),
     }
+}
+
+// Primary display resolution, best-effort per platform.
+// Linux: the largest mode of the connected panel (eDP/LVDS or any connector).
+// Windows: GetSystemMetrics for the primary screen.
+#[cfg(target_os = "linux")]
+fn display_resolution() -> Option<(u32, u32)> {
+    let mut best: Option<(u64, (u32, u32))> = None;
+    let class = std::path::Path::new("/sys/class/drm");
+    let Ok(entries) = std::fs::read_dir(class) else {
+        return None;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        // Connectors are `cardN-eDP-1`, `card0-HDMI-A-1`, …; plain `cardN`
+        // entries are the render nodes without modes.
+        if !name.contains('-') {
+            continue;
+        }
+        let Ok(modes) = std::fs::read_to_string(entry.path().join("modes")) else {
+            continue;
+        };
+        for mode in modes.lines() {
+            let Some((w, h)) = mode.trim().split_once('x') else {
+                continue;
+            };
+            let (Ok(w), Ok(h)) = (w.trim().parse::<u32>(), h.trim().parse::<u32>()) else {
+                continue;
+            };
+            let pixels = u64::from(w) * u64::from(h);
+            if best.is_none_or(|(p, _)| pixels > p) {
+                best = Some((pixels, (w, h)));
+            }
+        }
+    }
+    best.map(|(_, size)| size)
+}
+
+#[cfg(windows)]
+fn display_resolution() -> Option<(u32, u32)> {
+    const SM_CXSCREEN: i32 = 0;
+    const SM_CYSCREEN: i32 = 1;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetSystemMetrics(index: i32) -> i32;
+    }
+    // SAFETY: a parameterless metric query.
+    let (Ok(w), Ok(h)) = (
+        u32::try_from(unsafe { GetSystemMetrics(SM_CXSCREEN) }),
+        u32::try_from(unsafe { GetSystemMetrics(SM_CYSCREEN) }),
+    ) else {
+        return None;
+    };
+    (w > 0 && h > 0).then_some((w, h))
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn display_resolution() -> Option<(u32, u32)> {
+    None
 }
 
 // Best-effort portable-machine detection, one implementation per platform.

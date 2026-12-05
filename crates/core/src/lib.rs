@@ -5,11 +5,13 @@
 
 pub mod analyze;
 pub mod benchmark;
+pub mod datalint;
 pub mod db;
 pub mod games;
 pub mod hw;
 pub mod i18n;
 pub mod monitor;
+pub mod net;
 pub mod report;
 pub mod steam;
 pub mod storage;

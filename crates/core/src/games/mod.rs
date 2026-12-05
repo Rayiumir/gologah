@@ -7,6 +7,7 @@ use crate::analyze::Component;
 use crate::db;
 use crate::hw::SystemInfo;
 use crate::i18n::t;
+use crate::tf;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -38,15 +39,21 @@ pub struct Game {
 
 #[derive(Deserialize)]
 struct GameFile {
+    #[serde(default)]
+    schema_version: u32,
     games: Vec<Game>,
 }
 
 // Built-in games, optionally extended/overridden by a user JSON file of the
 // same shape (entries with the same name replace built-ins).
 pub fn load(extra: Option<&Path>) -> Result<Vec<Game>> {
-    let mut games = serde_json::from_str::<GameFile>(GAMES_JSON)
-        .expect("embedded games.json is valid")
-        .games;
+    let file: GameFile = serde_json::from_str(GAMES_JSON).expect("embedded games.json is valid");
+    assert!(
+        file.schema_version <= crate::datalint::GAMES_SCHEMA_VERSION,
+        "games.json schema {} is newer than this build supports",
+        file.schema_version
+    );
+    let mut games = file.games;
     if let Some(path) = extra {
         let src =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
@@ -305,7 +312,7 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
         );
     }
 
-    let preset = preset_for(&checks, verdict).to_string();
+    let preset = preset_for(&checks, verdict, s.display).to_string();
     Evaluation {
         game: game.name.clone(),
         checks,
@@ -316,21 +323,37 @@ pub fn evaluate(game: &Game, s: &SystemInfo) -> Evaluation {
     }
 }
 
-fn preset_for(checks: &[Check], verdict: Status) -> &'static str {
+// Expected quality, judged for the display the player actually has. Higher
+// resolutions cost GPU time roughly in proportion to pixel count, while the
+// CPU load barely changes — so the GPU ratio is discounted by the full pixel
+// factor and the CPU only slightly.
+fn preset_for(checks: &[Check], verdict: Status, display: Option<(u32, u32)>) -> String {
     let core = |c: Component| checks.iter().find(|x| x.component == c);
     let ratio = |c: Component| core(c).and_then(|x| x.ratio).unwrap_or(1.0);
+    let (width, height) = display.unwrap_or((1920, 1080));
+    let res = if height >= 1900 {
+        t("4K", "4K")
+    } else if height >= 1300 {
+        t("1440p", "1440p")
+    } else {
+        "1080p"
+    };
+    let pixels = width as f32 * height as f32;
+    let pixel_scale = (pixels / (1920.0 * 1080.0)).clamp(0.5, 4.0);
+    let gpu = ratio(Component::Gpu) / pixel_scale;
+    let cpu = ratio(Component::Cpu) / pixel_scale.powf(0.25);
     match verdict {
-        Status::Unknown => t("نامشخص", "Unknown"),
-        Status::BelowMinimum => t("اجرا نمی‌شود یا با مشکل جدی", "Won't run properly"),
-        Status::Minimum => t("Low · ~30 FPS در 1080p", "Low · ~30 FPS @1080p"),
-        _ if ratio(Component::Gpu) >= 1.8 && ratio(Component::Cpu) >= 1.3 => {
-            t("Ultra · 1440p ممکن", "Ultra · 1440p viable")
+        Status::Unknown => t("نامشخص", "Unknown").into(),
+        Status::BelowMinimum => t("اجرا نمی‌شود یا با مشکل جدی", "Won't run properly").into(),
+        Status::Minimum => tf!("Low · ~30 FPS در {res}", "Low · ~30 FPS @{res}"),
+        _ if gpu >= 1.8 && cpu >= 1.3 => {
+            tf!("Ultra · {res} ممکن", "Ultra · {res} viable")
         }
-        _ if ratio(Component::Gpu) >= 1.3 => t(
-            "High/Ultra · ~60 FPS در 1080p",
-            "High/Ultra · ~60 FPS @1080p",
+        _ if gpu >= 1.3 => tf!(
+            "High/Ultra · ~60 FPS در {res}",
+            "High/Ultra · ~60 FPS @{res}"
         ),
-        _ => t("High · ~60 FPS در 1080p", "High · ~60 FPS @1080p"),
+        _ => tf!("High · ~60 FPS در {res}", "High · ~60 FPS @{res}"),
     }
 }
 
@@ -361,5 +384,44 @@ mod tests {
         assert_eq!(status_for(120.0, 100.0, Some(200.0)), Status::Minimum);
         assert_eq!(status_for(200.0, 100.0, Some(200.0)), Status::Recommended);
         assert_eq!(status_for(320.0, 100.0, Some(200.0)), Status::Exceeds);
+    }
+
+    #[test]
+    fn preset_follows_the_display_resolution() {
+        // A comfortable headroom reads as "Ultra" at 1080p but only "High"
+        // once the same GPU has to feed a 4K panel.
+        let headroom = |display| {
+            let checks = vec![
+                Check {
+                    component: Component::Gpu,
+                    status: Status::Exceeds,
+                    have: "".into(),
+                    need_min: "".into(),
+                    need_rec: "".into(),
+                    ratio: Some(2.0),
+                },
+                Check {
+                    component: Component::Cpu,
+                    status: Status::Exceeds,
+                    have: "".into(),
+                    need_min: "".into(),
+                    need_rec: "".into(),
+                    ratio: Some(1.5),
+                },
+            ];
+            preset_for(&checks, Status::Exceeds, display)
+        };
+        assert!(
+            headroom(Some((1920, 1080))).contains("Ultra"),
+            "{}",
+            headroom(Some((1920, 1080)))
+        );
+        assert!(
+            headroom(Some((3840, 2160))).starts_with("High"),
+            "{}",
+            headroom(Some((3840, 2160)))
+        );
+        assert!(headroom(Some((3840, 2160))).contains("4K"));
+        assert!(headroom(Some((2560, 1440))).contains("1440p"));
     }
 }

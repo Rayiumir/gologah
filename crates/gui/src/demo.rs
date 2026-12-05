@@ -142,6 +142,7 @@ fn fill(s: &mut State, tab: Tab, english: bool) {
             integrated: false,
         }],
         laptop: false,
+        display: Some((1920, 1080)),
         disks: vec![
             DiskInfo {
                 mount: "C:\\".into(),

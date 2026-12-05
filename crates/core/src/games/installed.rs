@@ -1,4 +1,4 @@
-// Discover games installed through Steam and the Epic Games Launcher.
+// Discover games installed through Steam, the Epic Games Launcher and GOG.
 
 use super::vdf;
 use serde::Serialize;
@@ -18,6 +18,7 @@ pub struct InstalledGame {
 pub fn discover() -> Vec<InstalledGame> {
     let mut games = steam_games();
     games.extend(epic_games());
+    games.extend(gog_games());
     games.sort_by_key(|g| g.name.to_lowercase());
     games
 }
@@ -178,6 +179,129 @@ fn epic_games() -> Vec<InstalledGame> {
             })
         })
         .collect()
+}
+
+// GOG
+//
+// The Linux installers (mojosetup) create `$HOME/GOG Games/<Title>/`; the
+// Windows client registers each game under HKLM\…\GOG.com\Games with a
+// `gameName` and `path` value. Both are best-effort file/registry reads.
+
+fn gog_games() -> Vec<InstalledGame> {
+    let mut out = gog_linux();
+    out.extend(gog_windows());
+    out
+}
+
+fn gog_linux() -> Vec<InstalledGame> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    let Some(home) = home_dir() else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir(home.join("GOG Games")) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| InstalledGame {
+            name: e.file_name().to_string_lossy().to_string(),
+            source: "GOG",
+            steam_appid: None,
+            size_bytes: dir_size(&e.path()),
+            path: e.path().to_string_lossy().to_string(),
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn gog_windows() -> Vec<InstalledGame> {
+    const KEYS: [&str; 2] = [
+        r"HKLM\SOFTWARE\WOW6432Node\GOG.com\Games",
+        r"HKLM\SOFTWARE\GOG.com\Games",
+    ];
+    let mut out = Vec::new();
+    for key in KEYS {
+        let text = reg_query_recursive(key);
+        let mut record: (String, String) = (String::new(), String::new());
+        let mut flush = |record: &mut (String, String), out: &mut Vec<InstalledGame>| {
+            if !record.0.is_empty() && !record.1.is_empty() {
+                let path = PathBuf::from(&record.1);
+                out.push(InstalledGame {
+                    name: std::mem::take(&mut record.0),
+                    source: "GOG",
+                    steam_appid: None,
+                    size_bytes: dir_size(&path),
+                    path: path.to_string_lossy().to_string(),
+                });
+            }
+            record.0.clear();
+            record.1.clear();
+        };
+        for line in text.lines() {
+            let line = line.trim();
+            if line.starts_with("HKEY_LOCAL_MACHINE") {
+                flush(&mut record, &mut out);
+                continue;
+            }
+            if let Some((name, value)) = reg_value(line) {
+                match name.as_str() {
+                    "gameName" => record.0 = value,
+                    "path" => record.1 = value,
+                    _ => {}
+                }
+            }
+        }
+        flush(&mut record, &mut out);
+    }
+    out
+}
+
+#[cfg(not(windows))]
+fn gog_windows() -> Vec<InstalledGame> {
+    Vec::new()
+}
+
+// Parse one `reg query` value line: `    name    REG_SZ    value`.
+#[cfg(windows)]
+fn reg_value(line: &str) -> Option<(String, String)> {
+    let (name, rest) = line.split_once("REG_SZ")?;
+    Some((name.trim().to_string(), rest.trim().to_string()))
+}
+
+#[cfg(windows)]
+fn reg_query_recursive(key: &str) -> String {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::process::Command::new("reg")
+        .args(["query", key, "/s"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default()
+}
+
+// Total file size of a directory tree. GOG installs are a few directories
+// with many files; walking once is cheap enough for discovery.
+fn dir_size(dir: &Path) -> u64 {
+    fn walk(dir: &Path, total: &mut u64) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, total);
+            } else if let Ok(meta) = entry.metadata() {
+                *total += meta.len();
+            }
+        }
+    }
+    let mut total = 0;
+    walk(dir, &mut total);
+    total
 }
 
 fn home_dir() -> Option<PathBuf> {
