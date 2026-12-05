@@ -132,8 +132,13 @@ The package installs Gologah in the applications menu and resolves its declared 
 ```bash
 git clone https://github.com/Rayiumir/gologah.git
 cd gologah/
-cargo run
+cargo run -p gologah          # desktop app
+cargo run -p gologah-cli -- scan   # terminal interface
 ```
+
+The project is a Cargo workspace: `gologah-core` holds the engine as a
+UI-free library, `gologah` is the desktop app and `gologah-cli` drives the
+same engine from a terminal.
 
 ## Using the app
 
@@ -278,9 +283,14 @@ The values above show the bundle format only. Import measurements from a real te
 ## Development
 
 ```bash
-cargo test                                   # run tests
+cargo test                                   # run tests (workspace-wide)
 cargo clippy --all-targets -- -D warnings    # lint
+cargo test -p gologah-core datalint          # lint the bundled data files
 ```
+
+The live GPU telemetry prefers native backends: NVML for NVIDIA (loaded at
+runtime), the Linux DRM sysfs interface for amdgpu/Intel, and D3DKMT on
+Windows. Machines without a matching backend fall back to sysinfo.
 
 To take screenshots without real hardware, run one of the sample scenes from `src/app/demo.rs` in a debug build:
 
