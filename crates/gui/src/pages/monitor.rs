@@ -62,6 +62,27 @@ pub fn view(s: &State, p: &Pal) -> El {
             last.and_then(|x| x.cpu_temp)
                 .map(|v| format!("{v:.0}°C"))
                 .unwrap_or_else(|| "—".into()),
+        ))
+        .child(stat(
+            p,
+            t("دمای کارت گرافیک", "GPU temp"),
+            last.and_then(|x| x.gpu_temp)
+                .map(|v| format!("{v:.0}°C"))
+                .unwrap_or_else(|| "—".into()),
+        ))
+        .child(stat(
+            p,
+            t("مصرف کارت گرافیک", "GPU power"),
+            last.and_then(|x| x.gpu_power_w)
+                .map(|v| format!("{v:.0} W"))
+                .unwrap_or_else(|| "—".into()),
+        ))
+        .child(stat(
+            p,
+            t("فرکانس کارت گرافیک", "GPU clock"),
+            last.and_then(|x| x.gpu_clock_mhz)
+                .map(|v| format!("{v:.0} MHz"))
+                .unwrap_or_else(|| "—".into()),
         ));
 
     let selected_gpu_exists = s.sys.as_ref().is_none_or(|system| {

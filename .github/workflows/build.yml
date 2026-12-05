@@ -43,7 +43,7 @@ jobs:
       - name: Package deb
         run: |
           mkdir -p dist
-          cargo deb --locked --no-build --output dist/
+          cargo deb --locked --no-build -p gologah --output dist/
 
       - name: Verify deb contents
         run: |

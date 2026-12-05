@@ -6,22 +6,26 @@
 //
 //     usage = ΔRunningTime / (Δwallclock × node_count)
 //
+// RunningTime is a wall-clock sum accumulated by the scheduler, sampled
+// process-wide (hProcess = NULL), so the delta over one second divided by the
+// elapsed time gives the fraction of time any engine was running.
+//
 // Every call failure degrades to `None`, and the Sampler falls back to
 // sysinfo for that reading.
 
 use super::{Backend, GpuReading};
 use std::time::Instant;
-use windows::Win32::Devices::Display::{
+use windows::Wdk::Graphics::Direct3D::{
     D3DKMT_CLOSEADAPTER, D3DKMT_OPENADAPTERFROMLUID, D3DKMT_QUERYSTATISTICS,
-    D3DKMT_QUERYSTATISTICS_QUERY_NODE, D3DKMTCloseAdapter, D3DKMTOpenAdapterFromLuid,
-    D3DKMTQueryStatistics,
+    D3DKMT_QUERYSTATISTICS_ADAPTER, D3DKMT_QUERYSTATISTICS_NODE, D3DKMT_QUERYSTATISTICS_QUERY_NODE,
+    D3DKMTCloseAdapter, D3DKMTOpenAdapterFromLuid, D3DKMTQueryStatistics,
 };
-use windows::Win32::Foundation::{LUID, WIN32_ERROR};
+use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_DESC1, IDXGIFactory1};
 
 pub struct D3dkmt {
     luid: Option<(u32, i32)>,
-    adapter: Option<isize>, // D3DKMT_HANDLE once opened
+    adapter: Option<u32>, // D3DKMT_HANDLE once opened
     nodes: u32,
     last: Option<(Instant, u64)>, // (wallclock, running time in 100 ns units)
 }
@@ -39,7 +43,7 @@ impl D3dkmt {
 
     // Open the D3DKMT adapter handle (once). The node count is learned from
     // the adapter query and cached.
-    fn open(&mut self) -> Option<isize> {
+    fn open(&mut self) -> Option<u32> {
         if self.adapter.is_some() {
             return self.adapter;
         }
@@ -49,10 +53,11 @@ impl D3dkmt {
                 LowPart: low,
                 HighPart: high,
             },
-            ..Default::default()
+            hAdapter: 0,
         };
         // SAFETY: `open` is initialized; on success the API sets hAdapter.
-        if unsafe { D3DKMTOpenAdapterFromLuid(&mut open) } != WIN32_ERROR(0) {
+        let status = unsafe { D3DKMTOpenAdapterFromLuid(&mut open) };
+        if !status.is_ok() {
             return None;
         }
         self.adapter = Some(open.hAdapter);
@@ -64,7 +69,8 @@ impl D3dkmt {
             return self.nodes;
         }
         let Some(luid) = self.luid else { return 1 };
-        let mut query = D3DKMT_QUERYSTATISTICS {
+        let query = D3DKMT_QUERYSTATISTICS {
+            Type: D3DKMT_QUERYSTATISTICS_ADAPTER,
             AdapterLuid: LUID {
                 LowPart: luid.0,
                 HighPart: luid.1,
@@ -72,7 +78,9 @@ impl D3dkmt {
             ..Default::default()
         };
         // SAFETY: `query` is initialized; the API fills the adapter result.
-        if unsafe { D3DKMTQueryStatistics(&mut query) } == WIN32_ERROR(0) {
+        let status = unsafe { D3DKMTQueryStatistics(&query) };
+        if status.is_ok() {
+            // SAFETY: the result is the adapter-information variant.
             let nodes = unsafe { query.QueryResult.AdapterInformation.NodeCount };
             if nodes > 0 {
                 self.nodes = nodes;
@@ -85,21 +93,21 @@ impl D3dkmt {
 // DXGI adapter whose description contains `model`, matched loosely because
 // sysinfo trims names ("RTX 4060" vs "NVIDIA GeForce RTX 4060").
 fn find_adapter_luid(model: &str) -> Option<(u32, i32)> {
-    // SAFETY: factory creation with a valid out value.
+    // SAFETY: factory creation with a typed out value.
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.ok()?;
     let want = tokenize(model);
     let mut index = 0u32;
     loop {
         // SAFETY: index-based enumeration; an error means the list ended.
         let adapter = unsafe { factory.EnumAdapters1(index) }.ok()?;
-        let mut desc = DXGI_ADAPTER_DESC1::default();
         // SAFETY: `desc` is a valid out structure.
-        if unsafe { adapter.GetDesc1(&mut desc) }.is_ok() {
-            let text = desc_text(&desc);
-            if contains_sequence(&tokenize(&text), &want) {
-                let l = desc.AdapterLuid;
-                return Some((l.LowPart, l.HighPart));
-            }
+        let Ok(desc) = (unsafe { adapter.GetDesc1() }) else {
+            index += 1;
+            continue;
+        };
+        if contains_sequence(&tokenize(&desc_text(&desc)), &want) {
+            let l = desc.AdapterLuid;
+            return Some((l.LowPart, l.HighPart));
         }
         index += 1;
     }
@@ -122,6 +130,7 @@ fn tokenize(s: &str) -> Vec<String> {
     s.to_lowercase()
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|t| !t.is_empty())
+        .map(str::to_string)
         .collect()
 }
 
@@ -137,35 +146,39 @@ impl Backend for D3dkmt {
 
         // Running time summed over all nodes of this adapter.
         let mut running: u64 = 0;
+        let mut readable = false;
         for node in 0..nodes {
             let mut query = D3DKMT_QUERYSTATISTICS {
+                Type: D3DKMT_QUERYSTATISTICS_NODE,
                 AdapterLuid: LUID {
                     LowPart: low,
                     HighPart: high,
                 },
-                QueryNode: windows::Win32::Devices::Display::D3DKMT_QUERYSTATISTICS_NODE {
-                    NodeIndex: node,
-                    ..Default::default()
-                },
                 ..Default::default()
             };
-            query.Type = D3DKMT_QUERYSTATISTICS_QUERY_NODE;
+            // Assigning a union member is safe; reading the matching variant
+            // below is what needs `unsafe`.
+            query.Anonymous.QueryNode = D3DKMT_QUERYSTATISTICS_QUERY_NODE { NodeId: node };
             // SAFETY: `query` is initialized for the node query type.
-            if unsafe { D3DKMTQueryStatistics(&mut query) } != WIN32_ERROR(0) {
+            let status = unsafe { D3DKMTQueryStatistics(&query) };
+            if status.is_err() {
                 continue;
             }
             // SAFETY: the result is the node-information variant of the union.
+            // SAFETY: the result is the node-information variant of the union.
             let info = unsafe { &query.QueryResult.NodeInformation };
-            running += u64::from(info.RunningTime);
+            running += info.GlobalInformation.RunningTime as u64;
+            readable = true;
+        }
+        if !readable {
+            return None;
         }
 
         let now = Instant::now();
-        let usage = self.last.replace((now, running)).and_then(|(t, prev)| {
+        let usage = self.last.replace((now, running)).map(|(t, prev)| {
             let seconds = now.duration_since(t).as_secs_f32().max(0.05) / 10.0;
-            Some(
-                ((running.saturating_sub(prev)) as f32 / (seconds * f32::from(nodes)) * 100.0)
-                    .clamp(0.0, 100.0),
-            )
+            ((running.saturating_sub(prev)) as f32 / (seconds * nodes as f32) * 100.0)
+                .clamp(0.0, 100.0)
         });
 
         Some(GpuReading {
@@ -178,9 +191,10 @@ impl Backend for D3dkmt {
 impl Drop for D3dkmt {
     fn drop(&mut self) {
         if let Some(adapter) = self.adapter.take() {
-            let mut close = D3DKMT_CLOSEADAPTER { hAdapter: adapter };
-            // SAFETY: closing a handle this module opened.
-            unsafe { D3DKMTCloseAdapter(&mut close) };
+            let close = D3DKMT_CLOSEADAPTER { hAdapter: adapter };
+            // Closing a handle this module opened; the status is ignored
+            // because there is nothing to do if the close fails.
+            let _ = unsafe { D3DKMTCloseAdapter(&close) };
         }
     }
 }

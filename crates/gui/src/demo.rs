@@ -99,6 +99,7 @@ fn update(s: &mut State, english: bool, downloading: bool) {
             url: "https://github.com/Rayiumir/gologah/releases/download/v1.1.0/gologah_1.1.0_amd64.deb".into(),
             size,
             sha256: None,
+            signature_url: None,
         }),
     };
     let stage = if downloading {

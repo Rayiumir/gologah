@@ -127,8 +127,8 @@ pub fn view(s: &State, sys: &SystemInfo, a: &Analysis, p: &Pal) -> El {
                     .gap(2.0)
                     .child(
                         text(t(
-                            "کیفیت مورد انتظار بازی‌های جدید در 1080p",
-                            "Expected preset for new games at 1080p",
+                            "کیفیت مورد انتظار بازی‌های جدید",
+                            "Expected preset for new games",
                         ))
                         .font(SMALL)
                         .color(p.muted),

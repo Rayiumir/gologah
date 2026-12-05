@@ -1,0 +1,38 @@
+# Maintainer: Gologah contributors
+# AUR package: builds gologah from the upstream tag.
+pkgname=gologah
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="Desktop app that finds system bottlenecks and compares a PC with game requirements"
+arch=('x86_64')
+url="https://github.com/Rayiumir/gologah"
+license=('GPL-3.0')
+depends=('libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'vulkan-icd-loader' 'fontconfig')
+makedepends=('cargo' 'clang')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/Rayiumir/gologah/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP') # fill in on release
+
+prepare() {
+    cd "$pkgname-$pkgver"
+    cargo fetch --locked
+}
+
+build() {
+    cd "$pkgname-$pkgver"
+    export CARGO_TARGET_DIR="$srcdir/target"
+    cargo build --locked --release -p gologah
+}
+
+check() {
+    cd "$pkgname-$pkgver"
+    cargo test --locked
+}
+
+package() {
+    cd "$pkgname-$pkgver"
+    install -Dm755 "$srcdir/target/release/gologah" "$pkgdir/usr/bin/gologah"
+    install -Dm644 debian/gologah.desktop "$pkgdir/usr/share/applications/gologah.desktop"
+    install -Dm644 logo/logo.png "$pkgdir/usr/share/pixmaps/gologah.png"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/gologah/README.md"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/gologah/LICENSE"
+}

@@ -226,7 +226,7 @@ fn gog_windows() -> Vec<InstalledGame> {
     for key in KEYS {
         let text = reg_query_recursive(key);
         let mut record: (String, String) = (String::new(), String::new());
-        let mut flush = |record: &mut (String, String), out: &mut Vec<InstalledGame>| {
+        let flush = |record: &mut (String, String), out: &mut Vec<InstalledGame>| {
             if !record.0.is_empty() && !record.1.is_empty() {
                 let path = PathBuf::from(&record.1);
                 out.push(InstalledGame {

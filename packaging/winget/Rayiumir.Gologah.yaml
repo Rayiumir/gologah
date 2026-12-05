@@ -1,0 +1,22 @@
+# Winget manifest for Gologah. Publish after the matching GitHub release;
+# the package id must match the registered one on winget-pkgs.
+# Schema: https://aka.ms/winget-manifest.schema.json
+PackageIdentifier: Rayiumir.Gologah
+PackageVersion: 1.1.0
+PackageLocale: en-US
+Publisher: Gologah contributors
+PublisherUrl: https://github.com/Rayiumir
+PackageName: Gologah
+PackageUrl: https://github.com/Rayiumir/gologah
+License: GPL-3.0
+LicenseUrl: https://github.com/Rayiumir/gologah/blob/main/LICENSE
+ShortDescription: Find your system's bottlenecks and see each game's hardware limits.
+Moniker: gologah
+Installers:
+  - Architecture: x64
+    InstallerType: wix
+    InstallerUrl: https://github.com/Rayiumir/gologah/releases/download/v1.1.0/Gologah_1.1.0_x64_en-US.msi
+    InstallerSha256: # fill in from the release asset digest
+    UpgradeBehavior: install
+ManifestType: singleton
+ManifestVersion: 1.6.0
