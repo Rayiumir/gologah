@@ -57,6 +57,12 @@ pub fn gib(bytes: u64) -> f64 {
     bytes as f64 / 1024f64.powi(3)
 }
 
+// sysinfo probes GPUs through Vulkan, and two threads creating instances at
+// once crash some NVIDIA drivers while the ICD is loaded the first time
+// (observed as a segfault inside `libvulkan.so.1`). All GPU enumeration and
+// refresh in this crate is serialized through this lock.
+pub(crate) static GPU_ENUM_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 // User-supplied overrides for when auto-detection guesses wrong.
 #[derive(Clone, Debug, Default)]
 pub struct Overrides {
@@ -275,7 +281,16 @@ fn max_cpu_ghz() -> Option<f32> {
 
 fn detect_gpus(ov: &Overrides) -> Vec<GpuInfo> {
     let mut out = Vec::new();
-    if let Ok(gpus) = Gpus::new_with_refreshed_list() {
+    // The lock guards sysinfo's Vulkan probe, see `GPU_ENUM_LOCK`.
+    // `GOLOGAH_NO_SYSINFO_GPU=1` skips the probe entirely for debugging.
+    if std::env::var_os("GOLOGAH_NO_SYSINFO_GPU").is_none()
+        && let Ok(gpus) = {
+            let _guard = GPU_ENUM_LOCK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            Gpus::new_with_refreshed_list()
+        }
+    {
         for g in &gpus {
             let vendor = g.vendor().unwrap_or("").to_string();
             let name = g

@@ -68,9 +68,14 @@ pub struct Telemetry {
 
 impl Telemetry {
     // Build the best backend available for every adapter. Adapters without a
-    // working backend fall back to sysinfo's readings inside `Sampler`.
+    // native backend fall back to sysinfo's readings inside `Sampler`.
+    // `GOLOGAH_DISABLE_NATIVE_GPU=1` opts out entirely, in case a driver
+    // library misbehaves when loaded into the running app.
     pub fn detect(adapters: &[Adapter]) -> Self {
         let mut backends = Vec::new();
+        if std::env::var_os("GOLOGAH_DISABLE_NATIVE_GPU").is_some_and(|v| v == "1") {
+            return Self { backends };
+        }
         for a in adapters {
             if a.is_nvidia
                 && let Some(b) = nvml::Nvml::for_pci(a.pci.as_deref())

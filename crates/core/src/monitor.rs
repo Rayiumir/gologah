@@ -73,7 +73,13 @@ impl Sampler {
         let mut sys = System::new().expect("system info");
         sys.refresh_cpu_usage();
         sys.refresh_memory();
-        let gpus = Gpus::new_with_refreshed_list().ok();
+        // The lock guards sysinfo's Vulkan probe, see `hw::GPU_ENUM_LOCK`.
+        let gpus = {
+            let _guard = crate::hw::GPU_ENUM_LOCK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            Gpus::new_with_refreshed_list().ok()
+        };
         let adapters = gpus
             .as_ref()
             .map(telemetry::adapters_from_sysinfo)
@@ -103,7 +109,11 @@ impl Sampler {
         self.sys.refresh_memory();
         self.disks.refresh(false);
         self.comps.refresh(false);
+        // The lock guards sysinfo's Vulkan probe, see `hw::GPU_ENUM_LOCK`.
         if let Some(g) = &mut self.gpus {
+            let _guard = crate::hw::GPU_ENUM_LOCK
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             g.refresh(false);
         }
         let dt = self.last.elapsed().as_secs_f32().max(0.05);
