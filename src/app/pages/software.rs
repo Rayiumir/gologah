@@ -1,11 +1,11 @@
 // "Software" page – lists user-facing installed applications and lets the
 // user search them or delete an entry (which also clears its stored history).
 use super::{page, scroller};
-use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, banner, card};
+use crate::style::{banner, card, Pal, BODY, BODY_STRONG, H2, SMALL, SMALL_STRONG};
 use crate::State;
 use gologah::i18n::t;
 use gologah::software::InstalledApp;
-use rune::{Color, Direction, El, col, el, row, text};
+use rune::{col, el, row, text, Color, Direction, El};
 use rune_kit::{Kit, TextField};
 
 pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
@@ -33,9 +33,7 @@ pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
         .on_edit(|s: &mut State| &mut s.sw_search)
         .build(kit);
 
-    let search_bar = card(p)
-        .w_full()
-        .child(search_field);
+    let search_bar = card(p).w_full().child(search_field);
 
     // ── body ─────────────────────────────────────────────────────────
     let query = s.sw_search.text.trim().to_lowercase();
@@ -59,12 +57,9 @@ pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
         )
     } else if s.installed_apps.is_empty() {
         col().w_full().child(
-            text(t(
-                "هیچ نرم‌افزاری پیدا نشد.",
-                "No installed software found.",
-            ))
-            .font(BODY)
-            .color(p.muted),
+            text(t("هیچ نرم‌افزاری پیدا نشد.", "No installed software found."))
+                .font(BODY)
+                .color(p.muted),
         )
     } else if visible.is_empty() {
         col().w_full().child(
@@ -83,9 +78,7 @@ pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
         list
     };
 
-    let mut content = page("software-page")
-        .child(header)
-        .child(search_bar);
+    let mut content = page("software-page").child(header).child(search_bar);
 
     if let Some(err) = &s.software_error {
         content = content.child(banner(
@@ -106,22 +99,22 @@ pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
 fn source_color(source: &str, p: &Pal) -> Color {
     match source {
         "Flatpak" => p.ok,
-        "Snap"    => p.warn,
+        "Snap" => p.warn,
         "Windows" => p.accent,
-        _         => p.info,   // "Desktop" and anything else
+        _ => p.info, // "Desktop" and anything else
     }
 }
 
 fn app_row(app: &InstalledApp, idx: usize, p: &Pal) -> El {
-    let name  = app.name.clone();
+    let name = app.name.clone();
     let name2 = name.clone();
-    let ver   = app.version.clone();
-    let path  = app.install_path.clone();
+    let ver = app.version.clone();
+    let path = app.install_path.clone();
 
     // Rune element keys must be `&'static str`; Box::leak is intentional here –
     // the strings are small and live for the program's lifetime.
-    let key_s: &'static str  = Box::leak(format!("sw-row-{idx}").into_boxed_str());
-    let del_s: &'static str  = Box::leak(format!("sw-del-{idx}").into_boxed_str());
+    let key_s: &'static str = Box::leak(format!("sw-row-{idx}").into_boxed_str());
+    let del_s: &'static str = Box::leak(format!("sw-del-{idx}").into_boxed_str());
 
     let badge_color = source_color(&app.source, p);
 
@@ -141,17 +134,21 @@ fn app_row(app: &InstalledApp, idx: usize, p: &Pal) -> El {
                 )
                 .child(
                     // Source badge
-                    el()
-                        .px(7.0)
+                    el().px(7.0)
                         .py(1.0)
                         .radius(8.0)
-                        .fill(Color { a: 0.15, ..badge_color })
-                        .border(1.0, Color { a: 0.5, ..badge_color })
-                        .child(
-                            text(&app.source)
-                                .font(SMALL_STRONG)
-                                .color(badge_color),
-                        ),
+                        .fill(Color {
+                            a: 0.15,
+                            ..badge_color
+                        })
+                        .border(
+                            1.0,
+                            Color {
+                                a: 0.5,
+                                ..badge_color
+                            },
+                        )
+                        .child(text(&app.source).font(SMALL_STRONG).color(badge_color)),
                 )
                 .children((!ver.is_empty()).then(|| {
                     text(format!("v{ver}"))
@@ -179,24 +176,17 @@ fn app_row(app: &InstalledApp, idx: usize, p: &Pal) -> El {
         .fill(p.card)
         .border(1.0, p.crit)
         .hover_fill(Color { a: 0.10, ..p.crit })
-        .child(
-            text(t("حذف", "Delete"))
-                .font(SMALL_STRONG)
-                .color(p.crit),
-        )
+        .child(text(t("حذف", "Delete")).font(SMALL_STRONG).color(p.crit))
         .on_press(move |s: &mut State| {
             crate::delete_installed_app(s, name2.clone());
         });
 
-    card(p)
-        .key(key_s)
-        .w_full()
-        .child(
-            row()
-                .w_full()
-                .gap(12.0)
-                .center_y()
-                .child(name_col)
-                .child(delete_btn),
-        )
+    card(p).key(key_s).w_full().child(
+        row()
+            .w_full()
+            .gap(12.0)
+            .center_y()
+            .child(name_col)
+            .child(delete_btn),
+    )
 }

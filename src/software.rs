@@ -44,11 +44,9 @@ pub fn discover() -> Vec<InstalledApp> {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     apps.extend(linux::discover());
 
-    apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    apps.sort_by_key(|a| a.name.to_lowercase());
     // Deduplicate by (name, source) – e.g. a Flatpak that also has a .desktop.
-    apps.dedup_by(|a, b| {
-        a.name.to_lowercase() == b.name.to_lowercase() && a.source == b.source
-    });
+    apps.dedup_by(|a, b| a.name.to_lowercase() == b.name.to_lowercase() && a.source == b.source);
     apps
 }
 
@@ -228,7 +226,13 @@ mod linux {
         // ── Flatpak ──────────────────────────────────────────────────
         if let Some(app_id) = key.strip_prefix("flatpak:") {
             let status = std::process::Command::new("flatpak")
-                .args(["uninstall", "--delete-data", "--noninteractive", "-y", app_id])
+                .args([
+                    "uninstall",
+                    "--delete-data",
+                    "--noninteractive",
+                    "-y",
+                    app_id,
+                ])
                 .status()
                 .map_err(|e| format!("flatpak: {e}"))?;
             return if status.success() {
@@ -403,10 +407,10 @@ mod linux {
         // Try terminals in order of likelihood.
         for term in &[
             ("gnome-terminal", vec!["--", "bash", "-c"]),
-            ("xterm",          vec!["-e", "bash", "-c"]),
-            ("konsole",        vec!["-e", "bash", "-c"]),
+            ("xterm", vec!["-e", "bash", "-c"]),
+            ("konsole", vec!["-e", "bash", "-c"]),
             ("xfce4-terminal", vec!["--command"]),
-            ("lxterminal",     vec!["-e"]),
+            ("lxterminal", vec!["-e"]),
         ] {
             if which(term.0) {
                 let mut args = term.1.clone();
@@ -438,7 +442,9 @@ mod linux {
         let dirs = desktop_dirs();
         let mut out = Vec::new();
         for dir in dirs {
-            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.extension().and_then(|e| e.to_str()) != Some("desktop") {
@@ -469,9 +475,7 @@ mod linux {
         }
         // Flatpak user exports (they also appear in flatpak_apps but the
         // .desktop files give us nicer display names when present).
-        dirs.push(PathBuf::from(
-            "/var/lib/flatpak/exports/share/applications",
-        ));
+        dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
         dirs.dedup();
         dirs
     }
@@ -553,8 +557,8 @@ mod linux {
                 if cols.len() < 2 {
                     return None;
                 }
-                let name    = cols[0].trim().to_string();
-                let app_id  = cols[1].trim().to_string();
+                let name = cols[0].trim().to_string();
+                let app_id = cols[1].trim().to_string();
                 let version = cols.get(2).map(|s| s.trim()).unwrap_or("").to_string();
                 if name.is_empty() || app_id.is_empty() {
                     return None;
@@ -573,9 +577,7 @@ mod linux {
     // ── Snap ───────────────────────────────────────────────────────────
 
     fn snap_apps() -> Vec<InstalledApp> {
-        let out = std::process::Command::new("snap")
-            .args(["list"])
-            .output();
+        let out = std::process::Command::new("snap").args(["list"]).output();
         let Ok(out) = out else { return Vec::new() };
         if !out.status.success() {
             return Vec::new();
@@ -589,7 +591,7 @@ mod linux {
                 if cols.len() < 2 {
                     return None;
                 }
-                let pkg     = cols[0];
+                let pkg = cols[0];
                 let version = cols[1];
                 // Skip the snapd infrastructure itself.
                 if pkg == "snapd" || pkg == "core" || pkg.starts_with("core") {
