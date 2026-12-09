@@ -599,19 +599,19 @@ pub fn delete_installed_app(s: &mut State, name: String) {
         .find(|g| g.name == name)
         .and_then(|g| g.steam_appid);
 
-    if let Some(storage) = &s.storage {
-        if let Err(e) = storage.delete_app_history(&name, steam_appid) {
-            s.notice = Some(Notice {
-                ok: false,
-                text: tf!(
-                    "پاک‌کردن داده‌ها ناموفق بود: {}",
-                    "Couldn't clear app history: {}",
-                    e
-                ),
-                open: None,
-            });
-            return;
-        }
+    if let Some(storage) = &s.storage
+        && let Err(e) = storage.delete_app_history(&name, steam_appid)
+    {
+        s.notice = Some(Notice {
+            ok: false,
+            text: tf!(
+                "پاک‌کردن داده‌ها ناموفق بود: {}",
+                "Couldn't clear app history: {}",
+                e
+            ),
+            open: None,
+        });
+        return;
     }
 
     let Some(app) = s.installed_apps.iter().find(|a| a.name == name).cloned() else {

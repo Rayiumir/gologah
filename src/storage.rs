@@ -213,15 +213,11 @@ impl Storage {
         // game_id as derived by the rest of the app: lowercase, spaces → underscores.
         let game_id = app_name.to_lowercase().replace(' ', "_");
 
-        self.connection.execute(
-            "DELETE FROM game_profiles WHERE game_id = ?1",
-            [&game_id],
-        )?;
+        self.connection
+            .execute("DELETE FROM game_profiles WHERE game_id = ?1", [&game_id])?;
         if let Some(appid) = steam_appid {
-            self.connection.execute(
-                "DELETE FROM steam_cache WHERE app_id = ?1",
-                [appid],
-            )?;
+            self.connection
+                .execute("DELETE FROM steam_cache WHERE app_id = ?1", [appid])?;
         }
         self.connection.execute(
             "DELETE FROM benchmark_observations WHERE game_id = ?1",
@@ -245,15 +241,11 @@ impl Storage {
         steam_appid: Option<u32>,
         game_name: &str,
     ) -> Result<()> {
-        self.connection.execute(
-            "DELETE FROM game_profiles WHERE game_id = ?1",
-            [game_id],
-        )?;
+        self.connection
+            .execute("DELETE FROM game_profiles WHERE game_id = ?1", [game_id])?;
         if let Some(appid) = steam_appid {
-            self.connection.execute(
-                "DELETE FROM steam_cache WHERE app_id = ?1",
-                [appid],
-            )?;
+            self.connection
+                .execute("DELETE FROM steam_cache WHERE app_id = ?1", [appid])?;
         }
         self.connection.execute(
             "DELETE FROM benchmark_observations WHERE game_id = ?1",

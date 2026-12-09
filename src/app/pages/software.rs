@@ -1,11 +1,11 @@
 // "Software" page – lists user-facing installed applications and lets the
 // user search them or delete an entry (which also clears its stored history).
 use super::{page, scroller};
-use crate::style::{banner, card, Pal, BODY, BODY_STRONG, H2, SMALL, SMALL_STRONG};
 use crate::State;
+use crate::style::{BODY, BODY_STRONG, H2, Pal, SMALL, SMALL_STRONG, banner, card};
 use gologah::i18n::t;
 use gologah::software::InstalledApp;
-use rune::{col, el, row, text, Color, Direction, El};
+use rune::{Color, Direction, El, col, el, row, text};
 use rune_kit::{Kit, TextField};
 
 pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
