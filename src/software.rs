@@ -416,9 +416,9 @@ mod linux {
                 let mut args = term.1.clone();
                 args.push(&hint);
                 let _ = std::process::Command::new(term.0).args(&args).spawn();
-                return Err(format!(
-                    "No package owns this application. A terminal with instructions has been opened."
-                ));
+                return Err(
+                    "No package owns this application. A terminal with instructions has been opened.".to_string()
+                );
             }
         }
         Err(format!(
@@ -508,15 +508,15 @@ mod linux {
                 no_display = line == "NoDisplay=true";
             } else if line.starts_with("OnlyShowIn=") {
                 only_show_in = true;
-            } else if line.starts_with("Name=") {
+            } else if let Some(stripped) = line.strip_prefix("Name=") {
                 // Prefer the bare `Name=` over localised variants.
                 if name.is_empty() {
-                    name = line["Name=".len()..].to_string();
+                    name = stripped.to_string();
                 }
-            } else if line.starts_with("Exec=") {
-                exec = line["Exec=".len()..].to_string();
-            } else if line.starts_with("Path=") {
-                install_dir = line["Path=".len()..].to_string();
+            } else if let Some(stripped) = line.strip_prefix("Exec=") {
+                exec = stripped.to_string();
+            } else if let Some(stripped) = line.strip_prefix("Path=") {
+                install_dir = stripped.to_string();
             }
         }
 
