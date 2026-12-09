@@ -1,6 +1,7 @@
 pub mod games;
 pub mod monitor;
 pub mod settings;
+pub mod software;
 pub mod steam;
 pub mod system;
 

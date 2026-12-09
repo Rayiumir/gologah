@@ -8,6 +8,7 @@ pub mod hw;
 pub mod i18n;
 pub mod monitor;
 pub mod report;
+pub mod software;
 pub mod steam;
 pub mod storage;
 pub mod update;
