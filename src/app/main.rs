@@ -52,6 +52,7 @@ pub enum Tab {
     Games,
     Steam,
     Settings,
+    Software,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,6 +119,13 @@ pub struct State {
     monitor_gpu_signal: Arc<Mutex<Option<String>>>,
     scan_rx: Option<Receiver<Scan>>,
     sample_rx: Option<Receiver<Sample>>,
+    // Software management page
+    pub installed_apps: Vec<gologah::software::InstalledApp>,
+    pub apps_loading: bool,
+    pub software_error: Option<String>,
+    pub sw_search: TextEdit,
+    apps_rx: Option<Receiver<Result<Vec<gologah::software::InstalledApp>, String>>>,
+    uninstall_rx: Option<Receiver<(String, Result<(), String>)>>,
 }
 
 fn init() -> State {
@@ -160,6 +168,12 @@ fn init() -> State {
         monitor_gpu_signal,
         scan_rx: None,
         sample_rx: None,
+        installed_apps: Vec::new(),
+        apps_loading: false,
+        software_error: None,
+        sw_search: TextEdit::new(""),
+        apps_rx: None,
+        uninstall_rx: None,
     }
 }
 
@@ -200,6 +214,7 @@ fn setup(s: &mut State, wake: Waker) {
     }
     s.waker = Some(wake.clone());
     start_scan(s);
+    start_apps_scan(s);
     std::thread::spawn(gologah::update::clean_scratch); // installer left by the last update
     update_ui::start_check(s, false);
     let (sample_tx, sample_rx) = channel();
@@ -390,6 +405,48 @@ fn poll(s: &mut State, _t: f64, tx: &mut Tx) -> bool {
             changed = true;
         }
     }
+    // Drain the software-discovery background thread.
+    if let Some(result) = s.apps_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+        s.apps_loading = false;
+        s.apps_rx = None;
+        match result {
+            Ok(apps) => s.installed_apps = apps,
+            Err(e) => s.software_error = Some(e),
+        }
+        changed = true;
+    }
+    // Drain the uninstall background thread.
+    if let Some((name, result)) = s.uninstall_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+        s.uninstall_rx = None;
+        match result {
+            Ok(()) => {
+                s.installed_apps.retain(|a| a.name != name);
+                s.notice = Some(Notice {
+                    ok: true,
+                    text: tf!(
+                        "«{}» با موفقیت حذف شد.",
+                        "'{}' was successfully removed.",
+                        name
+                    ),
+                    open: None,
+                });
+                start_scan(s);
+            }
+            Err(err) => {
+                s.notice = Some(Notice {
+                    ok: false,
+                    text: tf!(
+                        "حذف «{}» ناموفق بود: {}",
+                        "Failed to remove '{}': {}",
+                        name,
+                        err
+                    ),
+                    open: None,
+                });
+            }
+        }
+        changed = true;
+    }
     changed
 }
 
@@ -509,6 +566,87 @@ pub fn delete_monitor_session(s: &mut State, id: i64) {
         s.diagnoses.clear();
     }
     refresh_monitor_sessions(s);
+}
+
+/// Launch a background thread to discover installed software and store the
+/// result in `s.installed_apps`.  Safe to call from any state; a newer call
+/// cancels the previous result.
+pub fn start_apps_scan(s: &mut State) {
+    let Some(wake) = s.waker.clone() else { return };
+    s.apps_loading = true;
+    s.software_error = None;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = std::panic::catch_unwind(gologah::software::discover)
+            .map_err(|_| "Software discovery panicked".to_string());
+        let _ = tx.send(result);
+        wake();
+    });
+    s.apps_rx = Some(rx);
+}
+
+/// Uninstall a named application and clear its stored history.
+///
+/// History is cleared immediately (it is fast and non-blocking).
+/// The actual OS uninstall runs on a background thread so the UI stays
+/// responsive while pkexec waits for the user's password.  The result
+/// is delivered back through `uninstall_rx` and shown as a notice.
+pub fn delete_installed_app(s: &mut State, name: String) {
+    // Clear stored history immediately.
+    let steam_appid = s
+        .installed
+        .iter()
+        .find(|g| g.name == name)
+        .and_then(|g| g.steam_appid);
+
+    if let Some(storage) = &s.storage {
+        if let Err(e) = storage.delete_app_history(&name, steam_appid) {
+            s.notice = Some(Notice {
+                ok: false,
+                text: tf!(
+                    "پاک‌کردن داده‌ها ناموفق بود: {}",
+                    "Couldn't clear app history: {}",
+                    e
+                ),
+                open: None,
+            });
+            return;
+        }
+    }
+
+    let Some(app) = s.installed_apps.iter().find(|a| a.name == name).cloned() else {
+        s.notice = Some(Notice {
+            ok: false,
+            text: tf!(
+                "برنامه «{}» در فهرست پیدا نشد.",
+                "App '{}' not found in the list.",
+                name
+            ),
+            open: None,
+        });
+        return;
+    };
+
+    // Show "in progress" notice immediately.
+    s.notice = Some(Notice {
+        ok: true,
+        text: tf!(
+            "در حال حذف «{}»… لطفاً پنجره‌ی تأیید رمز عبور سیستم را تأیید کنید.",
+            "Removing '{}'… confirm the system password prompt if one appears.",
+            name
+        ),
+        open: None,
+    });
+
+    // Run the blocking uninstall on a background thread.
+    let Some(wake) = s.waker.clone() else { return };
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = gologah::software::uninstall(&app);
+        let _ = tx.send((name, result));
+        wake();
+    });
+    s.uninstall_rx = Some(rx);
 }
 
 pub fn set_monitor_retention(s: &mut State, days: u16) {
@@ -744,12 +882,14 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     let kit = Kit::neutral(dark);
     let mut layer: Vec<El> = Vec::new();
     let body = match (&s.sys, &s.analysis) {
+        _ if s.tab == Tab::Software => pages::software::view(s, &p, &kit),
         (Some(sys), Some(a)) => match s.tab {
             Tab::System => pages::system::view(s, sys, a, &p),
             Tab::Monitor => pages::monitor::view(s, &p),
             Tab::Games => pages::games::view(s, sys, &p),
             Tab::Steam => pages::steam::view(s, &p, &kit),
             Tab::Settings => pages::settings::view(s, &p, &kit),
+            Tab::Software => unreachable!(),
         },
         _ => col()
             .w_full()
@@ -875,7 +1015,35 @@ fn header(s: &State, p: &style::Pal, kit: &Kit, layer: &mut Vec<El>) -> El {
                     t("جستجو در استیم", "Steam search"),
                     Tab::Steam,
                 ))
-                .child(tab("tab-settings", t("تنظیمات", "Settings"), Tab::Settings)),
+                .child(tab("tab-settings", t("تنظیمات", "Settings"), Tab::Settings))
+                .child({
+                    let on = s.tab == Tab::Software;
+                    rune::el()
+                        .key("tab-software")
+                        .role("tab")
+                        .label(t("نرم‌افزار", "Software").to_string())
+                        .focusable(true)
+                        .px(14.0)
+                        .py(6.0)
+                        .radius(8.0)
+                        .fill(if on {
+                            p.accent_soft
+                        } else {
+                            rune::Color { a: 0.0, ..p.bg }
+                        })
+                        .hover_fill(p.accent_soft)
+                        .child(
+                            text(t("نرم‌افزار", "Software"))
+                                .font(if on { SMALL_STRONG } else { style::SMALL })
+                                .color(if on { p.accent } else { p.text }),
+                        )
+                        .on_press(|s: &mut State| {
+                            s.tab = Tab::Software;
+                            if s.installed_apps.is_empty() && !s.apps_loading {
+                                start_apps_scan(s);
+                            }
+                        })
+                }),
         )
         .child(lang)
 }

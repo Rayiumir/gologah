@@ -202,6 +202,71 @@ impl Storage {
         Ok(())
     }
 
+    /// Remove every piece of stored data associated with an application:
+    /// - its game/app GPU profile
+    /// - its Steam cache entry (matched by appid when non-zero)
+    /// - all benchmark observations recorded against its name
+    ///
+    /// Monitor sessions are recording artefacts, not app-specific, so they
+    /// are left untouched.
+    pub fn delete_app_history(&self, app_name: &str, steam_appid: Option<u32>) -> Result<()> {
+        // game_id as derived by the rest of the app: lowercase, spaces → underscores.
+        let game_id = app_name.to_lowercase().replace(' ', "_");
+
+        self.connection.execute(
+            "DELETE FROM game_profiles WHERE game_id = ?1",
+            [&game_id],
+        )?;
+        if let Some(appid) = steam_appid {
+            self.connection.execute(
+                "DELETE FROM steam_cache WHERE app_id = ?1",
+                [appid],
+            )?;
+        }
+        self.connection.execute(
+            "DELETE FROM benchmark_observations WHERE game_id = ?1",
+            [&game_id],
+        )?;
+        // Also match on the display name for older entries.
+        self.connection.execute(
+            "DELETE FROM benchmark_observations WHERE game_name = ?1",
+            [app_name],
+        )?;
+        Ok(())
+    }
+
+    /// Remove all stored data associated with an installed game: its game-GPU
+    /// profile, its Steam cache entry (matched by appid when known), and all
+    /// benchmark observations recorded against its name.  Monitor sessions are
+    /// not keyed to a game and are left untouched.
+    pub fn delete_game_data(
+        &self,
+        game_id: &str,
+        steam_appid: Option<u32>,
+        game_name: &str,
+    ) -> Result<()> {
+        self.connection.execute(
+            "DELETE FROM game_profiles WHERE game_id = ?1",
+            [game_id],
+        )?;
+        if let Some(appid) = steam_appid {
+            self.connection.execute(
+                "DELETE FROM steam_cache WHERE app_id = ?1",
+                [appid],
+            )?;
+        }
+        self.connection.execute(
+            "DELETE FROM benchmark_observations WHERE game_id = ?1",
+            [game_id],
+        )?;
+        // Also try matching by name for entries that pre-date stable game IDs.
+        self.connection.execute(
+            "DELETE FROM benchmark_observations WHERE game_name = ?1",
+            [game_name],
+        )?;
+        Ok(())
+    }
+
     pub fn game_gpu_identity(&self, game_id: &str) -> Result<Option<String>> {
         self.connection
             .query_row(
