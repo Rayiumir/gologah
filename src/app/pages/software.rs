@@ -107,14 +107,8 @@ fn source_color(source: &str, p: &Pal) -> Color {
 
 fn app_row(app: &InstalledApp, idx: usize, p: &Pal) -> El {
     let name = app.name.clone();
-    let name2 = name.clone();
     let ver = app.version.clone();
     let path = app.install_path.clone();
-
-    // Rune element keys must be `&'static str`; Box::leak is intentional here –
-    // the strings are small and live for the program's lifetime.
-    let key_s: &'static str = Box::leak(format!("sw-row-{idx}").into_boxed_str());
-    let del_s: &'static str = Box::leak(format!("sw-del-{idx}").into_boxed_str());
 
     let badge_color = source_color(&app.source, p);
 
@@ -166,7 +160,7 @@ fn app_row(app: &InstalledApp, idx: usize, p: &Pal) -> El {
         }));
 
     let delete_btn = el()
-        .key(del_s)
+        .key(format!("sw-del-{idx}"))
         .role("button")
         .label(t("حذف", "Delete").to_string())
         .focusable(true)
@@ -178,10 +172,10 @@ fn app_row(app: &InstalledApp, idx: usize, p: &Pal) -> El {
         .hover_fill(Color { a: 0.10, ..p.crit })
         .child(text(t("حذف", "Delete")).font(SMALL_STRONG).color(p.crit))
         .on_press(move |s: &mut State| {
-            crate::delete_installed_app(s, name2.clone());
+            crate::delete_installed_app(s, name.clone());
         });
 
-    card(p).key(key_s).w_full().child(
+    card(p).key(format!("sw-row-{idx}")).w_full().child(
         row()
             .w_full()
             .gap(12.0)
