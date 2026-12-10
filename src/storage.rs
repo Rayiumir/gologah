@@ -8,7 +8,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 pub struct Storage {
     connection: Connection,
@@ -583,6 +583,13 @@ impl Storage {
                 );
                 CREATE INDEX component_benchmark_model ON component_benchmark_observations(component, model, benchmark_name);",
             )?;
+            transaction.pragma_update(None, "user_version", 3)?;
+            transaction.commit()?;
+        }
+        if version <= 3 && version > 0 {
+            // No schema changes in version 4; this step only advances the
+            // version stamp so existing databases are not rejected on open.
+            let transaction = connection.unchecked_transaction()?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }
@@ -649,7 +656,7 @@ mod tests {
                 .connection()
                 .pragma_query_value(None, "user_version", |row| row.get(0))
                 .unwrap();
-            assert_eq!(version, 3);
+            assert_eq!(version, 4);
             let tables: i64 = storage.connection().query_row(
                 "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('monitor_samples', 'steam_cache', 'benchmark_observations', 'game_profiles')",
                 [],
@@ -662,7 +669,7 @@ mod tests {
             .connection()
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         drop(storage);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
@@ -923,7 +930,7 @@ mod tests {
             [],
             |row| row.get(0),
         ).unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
         assert_eq!(max_column, 1);
         drop(storage);
         let _ = std::fs::remove_file(path);
