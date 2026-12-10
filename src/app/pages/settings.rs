@@ -487,8 +487,8 @@ fn about(p: &Pal) -> El {
         .child(text(tf!("محل ذخیره‌ی تنظیمات: {}", "Settings file: {}", ltr(&path))).font(SMALL).color(p.muted).wrap())
         .child(
             text(t(
-                "متن‌باز با مجوز MIT. فونت وزیرمتن (Vazirmatn) با مجوز SIL OFL 1.1. اطلاعات بازی‌ها از فروشگاه استیم و اعلام رسمی ناشران است.",
-                "Open source under MIT. Vazirmatn font under SIL OFL 1.1. Game data comes from the Steam store and publishers' official listings.",
+                "متن‌باز با مجوز GPL-3.0. فونت وزیرمتن (Vazirmatn) با مجوز SIL OFL 1.1. اطلاعات بازی‌ها از فروشگاه استیم و اعلام رسمی ناشران است.",
+                "Open source under GPL-3.0. Vazirmatn font under SIL OFL 1.1. Game data comes from the Steam store and publishers' official listings.",
             ))
             .font(SMALL)
             .color(p.muted)

@@ -165,7 +165,7 @@ th{{color:var(--mut);font-weight:600}}.ltr{{direction:ltr;unicode-bidi:isolate}}
     let _ = write!(
         h,
         "<h2>{}</h2>",
-        t("گلوگاه‌ها و هشدارها", "Gologah & warnings")
+        t("گلوگاه‌ها و هشدارها", "Bottlenecks & warnings")
     );
     for f in &r.analysis.findings {
         let _ = write!(

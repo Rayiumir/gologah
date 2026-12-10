@@ -203,58 +203,30 @@ impl Storage {
     }
 
     /// Remove every piece of stored data associated with an application:
-    /// - its game/app GPU profile
+    /// - its game/app GPU profile (keyed by the display name, as the Games
+    ///   page saves it)
     /// - its Steam cache entry (matched by appid when non-zero)
-    /// - all benchmark observations recorded against its name
+    /// - all benchmark observations recorded against it (their game_id is
+    ///   normalized, matching `crate::games::norm`)
     ///
     /// Monitor sessions are recording artefacts, not app-specific, so they
     /// are left untouched.
     pub fn delete_app_history(&self, app_name: &str, steam_appid: Option<u32>) -> Result<()> {
-        // game_id as derived by the rest of the app: lowercase, spaces → underscores.
-        let game_id = app_name.to_lowercase().replace(' ', "_");
-
         self.connection
-            .execute("DELETE FROM game_profiles WHERE game_id = ?1", [&game_id])?;
+            .execute("DELETE FROM game_profiles WHERE game_id = ?1", [app_name])?;
         if let Some(appid) = steam_appid {
             self.connection
                 .execute("DELETE FROM steam_cache WHERE app_id = ?1", [appid])?;
         }
+        let game_id = crate::games::norm(app_name);
         self.connection.execute(
             "DELETE FROM benchmark_observations WHERE game_id = ?1",
             [&game_id],
         )?;
-        // Also match on the display name for older entries.
+        // Also match on the display name for entries that pre-date stable game IDs.
         self.connection.execute(
             "DELETE FROM benchmark_observations WHERE game_name = ?1",
             [app_name],
-        )?;
-        Ok(())
-    }
-
-    /// Remove all stored data associated with an installed game: its game-GPU
-    /// profile, its Steam cache entry (matched by appid when known), and all
-    /// benchmark observations recorded against its name.  Monitor sessions are
-    /// not keyed to a game and are left untouched.
-    pub fn delete_game_data(
-        &self,
-        game_id: &str,
-        steam_appid: Option<u32>,
-        game_name: &str,
-    ) -> Result<()> {
-        self.connection
-            .execute("DELETE FROM game_profiles WHERE game_id = ?1", [game_id])?;
-        if let Some(appid) = steam_appid {
-            self.connection
-                .execute("DELETE FROM steam_cache WHERE app_id = ?1", [appid])?;
-        }
-        self.connection.execute(
-            "DELETE FROM benchmark_observations WHERE game_id = ?1",
-            [game_id],
-        )?;
-        // Also try matching by name for entries that pre-date stable game IDs.
-        self.connection.execute(
-            "DELETE FROM benchmark_observations WHERE game_name = ?1",
-            [game_name],
         )?;
         Ok(())
     }
@@ -742,6 +714,50 @@ mod tests {
             .save_game_gpu_identity("elden-ring", "ELDEN RING", None)
             .unwrap();
         assert_eq!(storage.game_gpu_identity("elden-ring").unwrap(), None);
+        drop(storage);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));
+        let _ = std::fs::remove_file(path.with_extension("sqlite3-shm"));
+    }
+
+    #[test]
+    fn deleting_app_history_clears_its_profile_and_benchmarks() {
+        let path = temp_database();
+        let storage = Storage::open(&path).unwrap();
+        // The Games page saves the profile under the display name.
+        storage
+            .save_game_gpu_identity("ELDEN RING", "ELDEN RING", Some("0000:01:00.0"))
+            .unwrap();
+        // Imported benchmarks key observations by the normalized id.
+        let mut observation = crate::benchmark::tests::observation();
+        observation.game_id = "cyberpunk2077".into();
+        observation.game_name = "Cyberpunk 2077".into();
+        storage
+            .import_benchmarks(&crate::benchmark::BenchmarkBundle {
+                version: 1,
+                observations: vec![observation],
+                component_scores: vec![],
+            })
+            .unwrap();
+
+        storage.delete_app_history("Cyberpunk 2077", None).unwrap();
+        assert_eq!(
+            storage.benchmark_observations().unwrap().len(),
+            0,
+            "benchmark observations must be removed"
+        );
+        // A profile saved for another game survives.
+        storage
+            .save_game_gpu_identity("ELDEN RING", "ELDEN RING", Some("0000:01:00.0"))
+            .unwrap();
+        storage.delete_app_history("Cyberpunk 2077", None).unwrap();
+        assert_eq!(
+            storage.game_gpu_identity("ELDEN RING").unwrap().as_deref(),
+            Some("0000:01:00.0"),
+            "another game's profile must survive"
+        );
+        storage.delete_app_history("ELDEN RING", None).unwrap();
+        assert_eq!(storage.game_gpu_identity("ELDEN RING").unwrap(), None);
         drop(storage);
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sqlite3-wal"));

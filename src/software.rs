@@ -476,6 +476,10 @@ mod linux {
         // Flatpak user exports (they also appear in flatpak_apps but the
         // .desktop files give us nicer display names when present).
         dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
+        // Per-user Flatpak exports.
+        if let Some(home) = std::env::var_os("HOME") {
+            dirs.push(PathBuf::from(home).join(".local/share/flatpak/exports/share/applications"));
+        }
         dirs.dedup();
         dirs
     }
