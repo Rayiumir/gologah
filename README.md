@@ -28,7 +28,7 @@
 ## Contents
 
 [Features](#features) | [Screenshots](#screenshots) | [Installation](#installation) | [Using the app](#using-the-app) | [Adding games](#adding-games) | [How it works](#how-it-works) | [Development](#development)
- | [License](#license)
+ | [Privacy](#privacy) | [License](#license)
 
 ## Features
 
@@ -289,6 +289,12 @@ cargo run -- --snap system.png --scene system
 ```
 
 Available scenes: `system`, `monitor`, `games`, `steam`, `steam-results`, `settings`, `language`, `report-saved`, and the English versions `system-en`, `games-en` and `steam-en`.
+
+## Privacy
+
+Gologah runs locally. Your hardware, games and monitor history stay on your device.
+
+The only optional network call of its own (besides the update check and Steam lookups) is an **anonymous "still installed" ping**. It is off until you choose *Allow* on first run (or turn it on in **Settings**). When on, it sends one small request per day containing exactly three things: a random install id, the app version and the operating system (see [`src/usage.rs`](src/usage.rs)). Turning it off deletes the id from your device. The server code is in [`worker/`](worker/): it keeps only `last_seen` per id and publishes a total, shown on the project site as the number of active users.
 
 ## License
 

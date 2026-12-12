@@ -20,6 +20,7 @@ use gologah::i18n::{self, Lang, t};
 use gologah::monitor::{self, Diagnosis, Sample, Sampler};
 use gologah::storage::{MonitorSession, Storage};
 use gologah::tf;
+use gologah::usage;
 use rune::{
     AppSpec, Cx, Direction, El, Image, ImageCache, SurfaceFit, TextEdit, Tx, Waker, col, el, row,
     spacer, text,
@@ -217,6 +218,7 @@ fn setup(s: &mut State, wake: Waker) {
     start_apps_scan(s);
     std::thread::spawn(gologah::update::clean_scratch); // installer left by the last update
     update_ui::start_check(s, false);
+    start_usage_ping(s);
     let (sample_tx, sample_rx) = channel();
     let monitor_gpu_signal = s.monitor_gpu_signal.clone();
     std::thread::spawn(move || {
@@ -278,6 +280,42 @@ pub fn apply_settings(s: &mut State) {
     s.settings.gpu = field(&s.gpu_field);
     persist(s);
     start_scan(s);
+}
+
+/// Send the anonymous "still installed" ping when the user allowed it and a
+/// day has passed. The time is recorded before sending, so a failed ping is
+/// retried tomorrow instead of on every start.
+pub fn start_usage_ping(s: &mut State) {
+    if s.demo || s.settings.usage_ping != Some(true) {
+        return;
+    }
+    let now = usage::unix_now();
+    if !usage::due(s.settings.usage_ping_last, now) {
+        return;
+    }
+    let id = match s.settings.install_id.clone() {
+        Some(id) if usage::is_valid_id(&id) => id,
+        _ => usage::new_install_id(),
+    };
+    s.settings.install_id = Some(id.clone());
+    s.settings.usage_ping_last = now;
+    persist(s);
+    std::thread::spawn(move || {
+        let _ = usage::send(&id); // best effort; never bothers the user
+    });
+}
+
+/// The user's answer to the ping question. "No" also forgets the install id.
+pub fn set_usage_ping(s: &mut State, allow: bool) {
+    s.settings.usage_ping = Some(allow);
+    if allow {
+        persist(s);
+        start_usage_ping(s);
+    } else {
+        s.settings.install_id = None;
+        s.settings.usage_ping_last = 0;
+        persist(s);
+    }
 }
 
 pub fn persist(s: &mut State) {
@@ -920,6 +958,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(p.bg)
         .child(header(s, &p, &kit, &mut layer))
         .children(s.notice.as_ref().map(|n| notice(n, &p)))
+        .children((!s.demo && s.settings.usage_ping.is_none()).then(|| usage_question(&p)))
         .child(body.shrink().min_h(0.0));
     update_ui::dialog(s, &p, &kit, &mut layer);
     rune_kit::root(base, layer)
@@ -1091,6 +1130,40 @@ fn notice(n: &Notice, p: &style::Pal) -> El {
         .child(
             style::button(p, "notice-close", t("بستن", "Dismiss"), false)
                 .on_press(|s: &mut State| s.notice = None),
+        )
+}
+
+// One-time question under the header: may Gologah send the anonymous daily
+// ping? Nothing is sent until the user answers "Allow".
+fn usage_question(p: &style::Pal) -> El {
+    row()
+        .key("usage-question")
+        .w_full()
+        .px(20.0)
+        .py(8.0)
+        .gap(10.0)
+        .center_y()
+        .flex_wrap()
+        .fill(rune::Color { a: 0.12, ..p.accent })
+        .child(
+            text(t(
+                "برای شمردن نصب‌های فعال، گلوگاه می‌تواند روزی یک‌بار یک پیام ناشناس بفرستد (فقط شناسه‌ی تصادفی، نسخه و سیستم‌عامل). اجازه می‌دهید؟ بعداً هم از تنظیمات قابل تغییر است.",
+                "To count active installs, Gologah can send one anonymous message a day (only a random id, the version and the OS). Allow it? You can change this later in Settings.",
+            ))
+            .font(SMALL)
+            .color(p.text)
+            .dir(Direction::Auto)
+            .wrap()
+            .grow(1.0)
+            .min_w(0.0),
+        )
+        .child(
+            style::button(p, "usage-allow", t("اجازه می‌دهم", "Allow"), true)
+                .on_press(|s: &mut State| set_usage_ping(s, true)),
+        )
+        .child(
+            style::button(p, "usage-deny", t("نه، ممنون", "No thanks"), false)
+                .on_press(|s: &mut State| set_usage_ping(s, false)),
         )
 }
 

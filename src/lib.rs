@@ -12,3 +12,4 @@ pub mod software;
 pub mod steam;
 pub mod storage;
 pub mod update;
+pub mod usage;

@@ -81,6 +81,8 @@
   "theme.toDark": "Koyu temaya geç",
   "theme.toLight": "Açık temaya geç",
   "stars.label": "GitHub’da {n} yıldız",
+  "users.month.other": "Son 30 günde {n} aktif kullanıcı",
+  "users.day": "Son 24 saatte {n}",
   "dl.windows": "Windows için indir",
   "dl.linux": "Linux için indir",
   "dl.downloads.other": "{n} indirme",
