@@ -19,6 +19,7 @@ pub fn view(s: &State, p: &Pal, kit: &Kit) -> El {
             .child(benchmark_data(s, p))
             .child(monitor_retention(s, p))
             .child(updates(s, p))
+            .child(usage_ping(s, p))
             .child(about(p)),
     )
 }
@@ -474,6 +475,33 @@ fn updates(s: &State, p: &Pal) -> El {
                     .on_press(|s: &mut State| update_ui::start_check(s, true)),
                 )
                 .child(update_ui::status_line(s, p)),
+        )
+}
+
+fn usage_ping(s: &State, p: &Pal) -> El {
+    let on = s.settings.usage_ping == Some(true);
+    card(p)
+        .w_full()
+        .child(title(
+            p,
+            t("شمارش ناشناس نصب‌های فعال", "Anonymous active-install count"),
+            t(
+                "اگر روشن باشد، روزی یک‌بار یک پیام کوچک فرستاده می‌شود تا بدانیم برنامه هنوز نصب است. فقط یک شناسه‌ی تصادفی، نسخه‌ی برنامه و سیستم‌عامل ارسال می‌شود؛ هیچ اطلاعاتی از سخت‌افزار، بازی‌ها یا فایل‌های شما نه. با خاموش کردن، شناسه از این دستگاه پاک می‌شود.",
+                "When on, one small message is sent per day so we know the app is still installed. Only a random id, the app version and the OS are sent; nothing about your hardware, games or files. Turning it off deletes the id from this device.",
+            ),
+        ))
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(
+                    button(p, "usage-ping-on", t("روشن", "On"), on)
+                        .on_press(|s: &mut State| crate::set_usage_ping(s, true)),
+                )
+                .child(
+                    button(p, "usage-ping-off", t("خاموش", "Off"), !on)
+                        .on_press(|s: &mut State| crate::set_usage_ping(s, false)),
+                ),
         )
 }
 

@@ -699,6 +699,41 @@ h2 {
 	display: none;
 }
 
+/* Active users: shown only once the count has loaded */
+
+.live-users {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 8px 0 0;
+	font-size: var(--step--1);
+	color: var(--slate);
+}
+
+.live-users[hidden] {
+	display: none;
+}
+
+.live-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--teal);
+	animation: live-pulse 2.4s ease-out infinite;
+}
+
+@keyframes live-pulse {
+	0% {
+		box-shadow: 0 0 0 0 rgb(15 122 131 / 0.45);
+	}
+
+	70%,
+	100% {
+		box-shadow: 0 0 0 7px rgb(15 122 131 / 0);
+	}
+}
+
 /* The pipe diagram, on a raised card */
 
 .pipe {
@@ -1243,6 +1278,7 @@ h2 {
 	.shot,
 	.btn,
 	.contributor,
+	.live-dot,
 	.shot-tabs label {
 		animation: none !important;
 		transition: none !important;

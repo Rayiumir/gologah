@@ -81,6 +81,8 @@
   "theme.toDark": "切换到深色主题",
   "theme.toLight": "切换到浅色主题",
   "stars.label": "GitHub 上有 {n} 颗星",
+  "users.month.other": "过去 30 天有 {n} 位活跃用户",
+  "users.day": "过去 24 小时内 {n} 位",
   "dl.windows": "下载 Windows 版",
   "dl.linux": "下载 Linux 版",
   "dl.downloads.other": "{n} 次下载",

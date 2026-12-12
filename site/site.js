@@ -1,5 +1,5 @@
-// Gologah site: language switch, theme switch, live GitHub star count and
-// download buttons that follow the latest release.
+// Gologah site: language switch, theme switch, live GitHub star count,
+// active-user count and download buttons that follow the latest release.
 // The page is complete in English without this script; everything here
 // only enhances it.
 (function () {
@@ -85,6 +85,7 @@
 
 		syncToggle();
 		if (starCount != null) showStars(starCount);
+		if (users) showUsers(users);
 		if (release) showRelease(release);
 		showContributors();
 		root.classList.remove("i18n-wait");
@@ -200,6 +201,61 @@
 			.catch(function () {
 				// Offline or rate-limited: keep the plain "GitHub" button.
 				if (cached) showStars(cached.count);
+			});
+	}
+
+	// ---------- Active users ----------
+	//
+	// The app can send one anonymous "still installed" ping a day (only if the
+	// user allowed it) to a small Cloudflare Worker (worker/worker.js). Its
+	// /stats answers { active: installs seen in the last 30 days, day: in the
+	// last 24 hours }. This is "active", not "online right now".
+
+	var STATS_URL = "https://flat-sound-175f.gologah.workers.dev/stats";
+	var USERS_KEY = "gologah-users";
+	var USERS_MAX_AGE = 5 * 60 * 1000;
+	var users = null;
+
+	function validUsers(data) {
+		return data && Number.isFinite(data.active) && data.active >= 0;
+	}
+
+	function showUsers(data) {
+		var line = document.querySelector("[data-live-users]");
+		if (!line || !validUsers(data)) return;
+		users = data;
+		var count = new Intl.NumberFormat(locale(root.lang));
+		var parts = [plural("users.month", data.active, count.format(data.active))];
+		if (Number.isFinite(data.day)) parts.push(fill(t("users.day"), { n: count.format(data.day) }));
+		joinParts(line.querySelector("[data-live-users-text]"), parts);
+		line.hidden = false;
+	}
+
+	function loadUsers() {
+		var cached = null;
+		try {
+			cached = JSON.parse(sessionStorage.getItem(USERS_KEY));
+		} catch (e) { }
+		if (cached && Date.now() - cached.at < USERS_MAX_AGE) {
+			showUsers(cached.data);
+			return;
+		}
+		fetch(STATS_URL)
+			.then(function (r) {
+				if (!r.ok) throw new Error("stats " + r.status);
+				return r.json();
+			})
+			.then(function (data) {
+				if (!validUsers(data)) throw new Error("stats shape");
+				var slim = { active: data.active, day: Number.isFinite(data.day) ? data.day : null };
+				showUsers(slim);
+				try {
+					sessionStorage.setItem(USERS_KEY, JSON.stringify({ data: slim, at: Date.now() }));
+				} catch (e) { }
+			})
+			.catch(function () {
+				// Unreachable (or blocked): the line simply stays hidden.
+				if (cached) showUsers(cached.data);
 			});
 	}
 
@@ -552,6 +608,9 @@
 		english["theme.toDark"] = "Switch to dark theme";
 		english["theme.toLight"] = "Switch to light theme";
 		english["stars.label"] = "{n} stars on GitHub";
+		english["users.month.one"] = "{n} active user in the last 30 days";
+		english["users.month.other"] = "{n} active users in the last 30 days";
+		english["users.day"] = "{n} in the last 24 hours";
 		english["dl.downloads.one"] = "{n} download";
 		english["dl.downloads.other"] = "{n} downloads";
 		english["dl.total.one"] = "{n} download in total";
@@ -581,6 +640,7 @@
 		// The inline script in <head> already chose the language.
 		setLanguage(root.lang || "en", false);
 		loadStars();
+		loadUsers();
 		loadRelease();
 		loadContributors();
 		initTabs();
