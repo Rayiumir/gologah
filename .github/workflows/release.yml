@@ -142,9 +142,74 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  macos:
+    name: Build macOS (dmg)
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          target: aarch64-apple-darwin,x86_64-apple-darwin
+          rustflags: ""
+
+      - name: Build release binaries
+        run: |
+          cargo build --locked --release --bin gologah --target aarch64-apple-darwin
+          cargo build --locked --release --bin gologah --target x86_64-apple-darwin
+
+      - name: Create app bundle
+        env:
+          VERSION: ${{ needs.check-version.outputs.version }}
+        run: |
+          app=staging/Gologah.app
+          mkdir -p "$app/Contents/MacOS"
+          lipo -create -output "$app/Contents/MacOS/gologah" \
+            target/aarch64-apple-darwin/release/gologah \
+            target/x86_64-apple-darwin/release/gologah
+
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>gologah</string>
+            <key>CFBundleDisplayName</key><string>gologah</string>
+            <key>CFBundleIdentifier</key><string>com.example.gologah</string>
+            <key>CFBundleExecutable</key><string>gologah</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$VERSION</string>
+            <key>CFBundleVersion</key><string>$VERSION</string>
+            <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+
+      - name: Package dmg
+        run: |
+          mkdir -p dist
+          ln -s /Applications staging/Applications
+          hdiutil create -volname Gologah -srcfolder staging -format UDZO \
+            dist/gologah-macos-universal.dmg
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/gologah-macos-universal.dmg
+          archive: false
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
-    needs: [check-version, linux, windows]
+    needs: [check-version, linux, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -169,3 +234,4 @@ jobs:
           files: |
             dist/*.deb
             dist/*.exe
+            dist/*.dmg

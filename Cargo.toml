@@ -1,6 +1,6 @@
 [package]
 name = "gologah"
-version = "1.2.1"
+version = "1.2.2"
 edition = "2024"
 description = "Desktop app that finds system bottlenecks and shows each game's hardware limits"
 license = "GPL-3.0"

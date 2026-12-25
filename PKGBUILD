@@ -1,6 +1,6 @@
 # Maintainer: MuhammadAshouri <MuhammadAshouri@protonmail.com>
 pkgname=gologah
-pkgver=1.2.1
+pkgver=1.2.2
 pkgrel=1
 pkgdesc="Desktop app for finding system bottlenecks and checking game requirements"
 arch=('x86_64')
